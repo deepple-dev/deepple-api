@@ -1,5 +1,6 @@
 package kr.co.deepple.match.application.port.out;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -68,4 +69,14 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
   @Query("SELECT m.responderId FROM Match m WHERE m.requesterId = :requesterId")
   Set<Long> findResponderIdsByRequesterId(long requesterId);
+
+  @Query(
+      """
+      SELECT CASE WHEN m.requesterId = :memberId THEN m.responderId ELSE m.requesterId END
+      FROM Match m
+      WHERE m.status = 'MATCHED'
+      AND ((m.requesterId = :memberId AND m.responderId IN :otherMemberIds)
+      OR (m.responderId = :memberId AND m.requesterId IN :otherMemberIds))
+      """)
+  Set<Long> findMatchedMemberIds(long memberId, Collection<Long> otherMemberIds);
 }

@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -12,8 +13,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import kr.co.deepple.datingexam.application.port.in.FindDominantPersonalityTypesUseCase;
 import kr.co.deepple.member.application.port.in.FindMemberPreviewsUseCase;
 import kr.co.deepple.member.application.port.in.MemberPreview;
+import kr.co.deepple.member.application.port.out.spi.ProfilePhotoVisibilityPolicy;
 import kr.co.deepple.notification.application.dto.NotificationRow;
 import kr.co.deepple.notification.application.dto.NotificationView;
 import kr.co.deepple.notification.application.dto.NotificationViews;
@@ -36,6 +39,8 @@ class NotificationQueryServiceTest {
 
   @Mock private NotificationQueryRepository notificationQueryRepository;
   @Mock private FindMemberPreviewsUseCase findMemberPreviewsUseCase;
+  @Mock private ProfilePhotoVisibilityPolicy profilePhotoVisibilityPolicy;
+  @Mock private FindDominantPersonalityTypesUseCase findDominantPersonalityTypesUseCase;
 
   @InjectMocks private NotificationQueryService notificationQueryService;
 
@@ -50,6 +55,10 @@ class NotificationQueryServiceTest {
             Map.of(
                 SENDER_ID,
                 new MemberPreview(SENDER_ID, "보낸이", "https://cdn/sender.webp", null, null, null)));
+    given(profilePhotoVisibilityPolicy.findPhotoVisibleIds(RECEIVER_ID, Set.of(SENDER_ID)))
+        .willReturn(Set.of(SENDER_ID));
+    given(findDominantPersonalityTypesUseCase.findDominantPersonalityTypes(Set.of(SENDER_ID)))
+        .willReturn(Map.of(SENDER_ID, "STIMULATING_ADVENTURER"));
 
     NotificationViews views = notificationQueryService.findNotifications(RECEIVER_ID, null);
 
@@ -58,7 +67,30 @@ class NotificationQueryServiceTest {
     assertThat(view.senderProfileImageUrl()).isEqualTo("https://cdn/sender.webp");
     assertThat(view.destination()).isEqualTo("MESSAGE");
     assertThat(view.destinationId()).isEqualTo(SENDER_ID);
+    assertThat(view.senderPersonalityType()).isEqualTo("STIMULATING_ADVENTURER");
     assertThat(views.hasMore()).isFalse();
+  }
+
+  @Test
+  @DisplayName("사진 공개 규칙을 통과하지 못한 보낸 회원은 사진을 null로 주고 연애 유형은 그대로 준다.")
+  void hideSenderImageWhenNotVisible() {
+    given(notificationQueryRepository.findNotifications(RECEIVER_ID, null, 21))
+        .willReturn(List.of(row(10L, SenderType.MEMBER, SENDER_ID, NotificationType.LIKE)));
+    given(findMemberPreviewsUseCase.findMemberPreviews(Set.of(SENDER_ID)))
+        .willReturn(
+            Map.of(
+                SENDER_ID,
+                new MemberPreview(SENDER_ID, "보낸이", "https://cdn/sender.webp", null, null, null)));
+    given(profilePhotoVisibilityPolicy.findPhotoVisibleIds(RECEIVER_ID, Set.of(SENDER_ID)))
+        .willReturn(Set.of());
+    given(findDominantPersonalityTypesUseCase.findDominantPersonalityTypes(Set.of(SENDER_ID)))
+        .willReturn(Map.of(SENDER_ID, "STIMULATING_ADVENTURER"));
+
+    NotificationView view =
+        notificationQueryService.findNotifications(RECEIVER_ID, null).notifications().getFirst();
+
+    assertThat(view.senderProfileImageUrl()).isNull();
+    assertThat(view.senderPersonalityType()).isEqualTo("STIMULATING_ADVENTURER");
   }
 
   @Test
@@ -73,7 +105,9 @@ class NotificationQueryServiceTest {
     assertThat(view.senderProfileImageUrl()).isNull();
     assertThat(view.destination()).isEqualTo("HEART_HISTORY");
     assertThat(view.destinationId()).isNull();
+    assertThat(view.senderPersonalityType()).isNull();
     verify(findMemberPreviewsUseCase, never()).findMemberPreviews(anyCollection());
+    verifyNoInteractions(profilePhotoVisibilityPolicy, findDominantPersonalityTypesUseCase);
   }
 
   @Test

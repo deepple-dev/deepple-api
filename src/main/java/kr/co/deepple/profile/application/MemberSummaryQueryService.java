@@ -1,5 +1,6 @@
 package kr.co.deepple.profile.application;
 
+import java.util.List;
 import java.util.Optional;
 import kr.co.deepple.block.application.port.in.CheckBlockUseCase;
 import kr.co.deepple.common.exception.DeeppleException;
@@ -13,6 +14,7 @@ import kr.co.deepple.member.application.port.in.GetMemberDetailUseCase;
 import kr.co.deepple.member.application.port.in.MemberDetail;
 import kr.co.deepple.member.application.port.in.MemberProfileImage;
 import kr.co.deepple.profile.application.dto.MemberSummaryView;
+import kr.co.deepple.profile.application.port.in.FindPhotoVisibleMemberIdsUseCase;
 import kr.co.deepple.profile.domain.ProfileErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -33,6 +35,7 @@ public class MemberSummaryQueryService {
   private final FindLikeLevelUseCase findLikeLevelUseCase;
   private final FindProfileExchangeUseCase findProfileExchangeUseCase;
   private final CheckBlockUseCase checkBlockUseCase;
+  private final FindPhotoVisibleMemberIdsUseCase findPhotoVisibleMemberIdsUseCase;
 
   public MemberSummaryView getMemberSummary(long memberId, long otherMemberId) {
     MemberDetail otherMember = getMemberDetailUseCase.getMemberDetail(otherMemberId);
@@ -47,7 +50,7 @@ public class MemberSummaryQueryService {
         otherMember.nickname(),
         personalityType.map(DominantPersonalityType::code).orElse(null),
         personalityType.map(DominantPersonalityType::name).orElse(null),
-        findPrimaryImageUrl(otherMemberId),
+        findVisiblePrimaryImageUrl(memberId, otherMemberId),
         otherMember.age(),
         otherMember.gender(),
         otherMember.city(),
@@ -71,6 +74,15 @@ public class MemberSummaryQueryService {
           ProfileErrorCode.PROFILE_ACCESS_DENIED,
           "memberId=" + memberId + ", otherMemberId=" + otherMemberId);
     }
+  }
+
+  private String findVisiblePrimaryImageUrl(long memberId, long otherMemberId) {
+    if (findPhotoVisibleMemberIdsUseCase
+        .findPhotoVisibleIds(memberId, List.of(otherMemberId))
+        .isEmpty()) {
+      return null;
+    }
+    return findPrimaryImageUrl(otherMemberId);
   }
 
   private String findPrimaryImageUrl(long memberId) {

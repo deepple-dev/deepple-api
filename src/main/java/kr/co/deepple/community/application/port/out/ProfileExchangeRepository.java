@@ -1,7 +1,9 @@
 package kr.co.deepple.community.application.port.out;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import kr.co.deepple.community.domain.ProfileExchange;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -35,4 +37,14 @@ public interface ProfileExchangeRepository extends JpaRepository<ProfileExchange
       WHERE pe.requesterId = :memberId OR pe.responderId = :memberId
       """)
   List<ProfileExchange> findAllOfMember(long memberId);
+
+  @Query(
+      """
+      SELECT CASE WHEN pe.requesterId = :memberId THEN pe.responderId ELSE pe.requesterId END
+      FROM ProfileExchange pe
+      WHERE pe.status = 'APPROVE'
+      AND ((pe.requesterId = :memberId AND pe.responderId IN :otherMemberIds)
+      OR (pe.responderId = :memberId AND pe.requesterId IN :otherMemberIds))
+      """)
+  Set<Long> findApprovedExchangeMemberIds(long memberId, Collection<Long> otherMemberIds);
 }

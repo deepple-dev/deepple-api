@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -44,10 +47,12 @@ import kr.co.deepple.profile.application.dto.ProfileExchangeInfo;
 import kr.co.deepple.profile.application.dto.ProfileImageInfo;
 import kr.co.deepple.profile.application.dto.ProfileInfo;
 import kr.co.deepple.profile.application.dto.StatusInfo;
+import kr.co.deepple.profile.application.port.in.FindPhotoVisibleMemberIdsUseCase;
 import kr.co.deepple.profile.domain.ProfileAccessDeniedReason;
 import kr.co.deepple.profile.domain.ProfileErrorCode;
 import kr.co.deepple.profile.fixture.MemberDetailFixture;
 import kr.co.deepple.recommendation.application.port.in.FindIntroductionTypeUseCase;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -76,8 +81,16 @@ class MemberProfileQueryServiceTest {
   @Mock private FindLikeLevelUseCase findLikeLevelUseCase;
   @Mock private FindProfileExchangeUseCase findProfileExchangeUseCase;
   @Mock private FindDominantPersonalityTypesUseCase findDominantPersonalityTypesUseCase;
+  @Mock private FindPhotoVisibleMemberIdsUseCase findPhotoVisibleMemberIdsUseCase;
 
   @InjectMocks private MemberProfileQueryService memberProfileQueryService;
+
+  @BeforeEach
+  void allowPhotosByDefault() {
+    lenient()
+        .when(findPhotoVisibleMemberIdsUseCase.findPhotoVisibleIds(anyLong(), any()))
+        .thenReturn(Set.of(OTHER_MEMBER_ID));
+  }
 
   @Nested
   @DisplayName("getInfoCache 메서드 테스트.")
@@ -448,6 +461,30 @@ class MemberProfileQueryServiceTest {
                   accessedAt,
                   List.of(new ProfileImageInfo("https://image/sub1.jpg", 1))));
       verify(findLikeLevelUseCase, never()).findLikeLevel(OTHER_MEMBER_ID, MEMBER_ID);
+    }
+
+    @Test
+    @DisplayName("매칭 성사·프로필 교환 수락 사이가 아니면 대표 사진과 추가 사진을 주지 않고, 연애 유형은 그대로 준다.")
+    void hidesPhotosWhenNotVisible() {
+      // Given
+      givenOtherMember("ACTIVE");
+      givenIntroduced();
+      given(
+              findPhotoVisibleMemberIdsUseCase.findPhotoVisibleIds(
+                  MEMBER_ID, List.of(OTHER_MEMBER_ID)))
+          .willReturn(Set.of());
+      given(findDominantPersonalityTypesUseCase.findDominantPersonalityType(OTHER_MEMBER_ID))
+          .willReturn(Optional.of(new DominantPersonalityType("DECISIVE_INDEPENDENT", "자기주도형")));
+
+      // When
+      MemberProfileResponse response =
+          memberProfileQueryService.getMemberProfile(MEMBER_ID, OTHER_MEMBER_ID);
+
+      // Then
+      assertThat(response.memberInfo().profileImageUrl()).isNull();
+      assertThat(response.memberInfo().additionalProfileImages()).isEmpty();
+      assertThat(response.memberInfo().personalityType()).isEqualTo("DECISIVE_INDEPENDENT");
+      verifyNoInteractions(findMemberScreeningProfilesUseCase);
     }
 
     @Test

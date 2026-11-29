@@ -74,7 +74,8 @@ public class FindMyFeedsService implements FindMyFeedsUseCase {
                 true,
                 likedFeedIds.contains(feed.feedId()),
                 counts.get(feed.feedId()),
-                pollVotes.get(feed.feedId())))
+                pollVotes.get(feed.feedId()),
+                true))
         .toList();
   }
 

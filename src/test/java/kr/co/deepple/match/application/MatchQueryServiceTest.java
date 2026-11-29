@@ -11,12 +11,14 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import kr.co.deepple.block.application.port.in.FindBlockedMemberIdsUseCase;
+import kr.co.deepple.datingexam.application.port.in.FindDominantPersonalityTypesUseCase;
 import kr.co.deepple.match.application.dto.MatchView;
 import kr.co.deepple.match.application.dto.MatchViews;
 import kr.co.deepple.match.application.dto.RawMatchView;
 import kr.co.deepple.match.application.port.out.MatchQueryRepository;
 import kr.co.deepple.member.application.port.in.FindMemberPreviewsUseCase;
 import kr.co.deepple.member.application.port.in.MemberPreview;
+import kr.co.deepple.member.application.port.out.spi.ProfilePhotoVisibilityPolicy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,6 +37,10 @@ class MatchQueryServiceTest {
 
   @Mock private FindMemberPreviewsUseCase findMemberPreviewsUseCase;
 
+  @Mock private ProfilePhotoVisibilityPolicy profilePhotoVisibilityPolicy;
+
+  @Mock private FindDominantPersonalityTypesUseCase findDominantPersonalityTypesUseCase;
+
   @InjectMocks private MatchQueryService matchQueryService;
 
   @Test
@@ -49,6 +55,10 @@ class MatchQueryServiceTest {
                 200L,
                 new MemberPreview(
                     200L, "상대", "https://example.com/a.jpg", "SEOUL", 1995, "FEMALE")));
+    given(profilePhotoVisibilityPolicy.findPhotoVisibleIds(MEMBER_ID, Set.of(200L)))
+        .willReturn(Set.of(200L));
+    given(findDominantPersonalityTypesUseCase.findDominantPersonalityTypes(Set.of(200L)))
+        .willReturn(Map.of(200L, "DEVOTED_ROMANTIC"));
 
     MatchViews result = matchQueryService.getSentMatches(MEMBER_ID, null);
 
@@ -60,7 +70,32 @@ class MatchQueryServiceTest {
     assertThat(match.city()).isEqualTo("SEOUL");
     assertThat(match.opponentMessage()).isEqualTo("상대 메시지");
     assertThat(match.myMessage()).isEqualTo("내 메시지");
+    assertThat(match.personalityType()).isEqualTo("DEVOTED_ROMANTIC");
     assertThat(result.hasMore()).isFalse();
+  }
+
+  @Test
+  @DisplayName("사진 공개 규칙을 통과하지 못한 상대는 사진을 null로 주고 연애 유형은 그대로 준다")
+  void hidePhotoOfOpponentNotVisible() {
+    given(findBlockedMemberIdsUseCase.findBlockedMemberIds(MEMBER_ID)).willReturn(Set.of());
+    given(matchQueryRepository.findReceiveMatches(MEMBER_ID, null, Set.of()))
+        .willReturn(List.of(rawMatch(10L, 200L)));
+    given(findMemberPreviewsUseCase.findMemberPreviews(List.of(200L)))
+        .willReturn(
+            Map.of(
+                200L,
+                new MemberPreview(
+                    200L, "상대", "https://example.com/a.jpg", "SEOUL", 1995, "FEMALE")));
+    given(profilePhotoVisibilityPolicy.findPhotoVisibleIds(MEMBER_ID, Set.of(200L)))
+        .willReturn(Set.of());
+    given(findDominantPersonalityTypesUseCase.findDominantPersonalityTypes(Set.of(200L)))
+        .willReturn(Map.of(200L, "DEVOTED_ROMANTIC"));
+
+    MatchView match = matchQueryService.getReceivedMatches(MEMBER_ID, null).matches().getFirst();
+
+    assertThat(match.profileImageUrl()).isNull();
+    assertThat(match.nickName()).isEqualTo("상대");
+    assertThat(match.personalityType()).isEqualTo("DEVOTED_ROMANTIC");
   }
 
   @Test

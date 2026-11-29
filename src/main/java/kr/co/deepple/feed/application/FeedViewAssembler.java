@@ -40,11 +40,12 @@ public class FeedViewAssembler {
       boolean isMine,
       boolean isLiked,
       FeedCounts counts,
-      PollVotes pollVotes) {
+      PollVotes pollVotes,
+      boolean authorPhotoVisible) {
     return new FeedView(
         feed.feedId(),
         feed.type().name(),
-        toAuthorView(author),
+        toAuthorView(author, authorPhotoVisible),
         feed.content(),
         toTextPosition(feed.textPosition()),
         findBackground(feed.backgroundId()),
@@ -89,7 +90,10 @@ public class FeedViewAssembler {
   }
 
   public FeedCommentView toCommentView(
-      FeedCommentWithAuthor commentWithAuthor, long replyCount, FeedAuthor me) {
+      FeedCommentWithAuthor commentWithAuthor,
+      long replyCount,
+      FeedAuthor me,
+      boolean authorPhotoVisible) {
     FeedComment comment = commentWithAuthor.comment();
     FeedAuthor author = commentWithAuthor.author();
     FeedCommentDisplayStatus displayStatus = decideDisplayStatus(comment, author);
@@ -98,21 +102,22 @@ public class FeedViewAssembler {
         comment.getId(),
         comment.getParentId(),
         displayStatus.name(),
-        isVisible ? toAuthorView(FeedAuthorSnapshot.from(author)) : null,
+        isVisible ? toAuthorView(FeedAuthorSnapshot.from(author), authorPhotoVisible) : null,
         isVisible ? comment.getContent() : null,
         Math.toIntExact(replyCount),
         comment.isWrittenBy(me.getId()),
         comment.getCreatedAt());
   }
 
-  private FeedAuthorView toAuthorView(FeedAuthorSnapshot author) {
+  /** 사진은 공식 계정이거나 photoVisible일 때만 준다. 가리면 null이고 앱은 연애 유형 캐릭터를 보여 준다. */
+  private FeedAuthorView toAuthorView(FeedAuthorSnapshot author, boolean photoVisible) {
     return new FeedAuthorView(
         author.authorType().name(),
         author.memberId(),
         author.nickname(),
         author.personalityType(),
         FeedPersonalityType.displayNameOf(author.personalityType()),
-        author.profileImageUrl(),
+        author.isOfficial() || photoVisible ? author.profileImageUrl() : null,
         toAge(author.yearOfBirth()),
         author.gender(),
         author.city(),

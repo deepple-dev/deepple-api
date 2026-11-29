@@ -8,9 +8,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import kr.co.deepple.datingexam.application.port.in.FindDominantPersonalityTypesUseCase;
 import kr.co.deepple.like.application.port.in.FindLikeLevelUseCase;
 import kr.co.deepple.member.application.port.in.FindMemberProfilesUseCase;
 import kr.co.deepple.member.application.port.in.MemberProfileSummary;
+import kr.co.deepple.member.application.port.out.spi.ProfilePhotoVisibilityPolicy;
 import kr.co.deepple.recommendation.application.dto.MemberIntroductionProfileView;
 import kr.co.deepple.recommendation.application.port.out.IntroductionQueryRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -31,8 +33,12 @@ class MemberIntroductionProfileViewAssemblerTest {
 
   @Mock private IntroductionQueryRepository introductionQueryRepository;
 
+  @Mock private ProfilePhotoVisibilityPolicy profilePhotoVisibilityPolicy;
+
+  @Mock private FindDominantPersonalityTypesUseCase findDominantPersonalityTypesUseCase;
+
   @Test
-  @DisplayName("프로필에 좋아요 단계와 소개 여부를 붙여 회원 번호가 큰 순서로 돌려준다.")
+  @DisplayName("프로필에 좋아요 단계·소개 여부·연애 유형을 붙여 회원 번호가 큰 순서로 돌려주고, 사진은 공개 규칙을 통과한 회원만 준다.")
   void assemble() {
     long memberId = 1L;
     Set<Long> memberIds = Set.of(2L, 3L, 4L);
@@ -50,6 +56,10 @@ class MemberIntroductionProfileViewAssemblerTest {
         .thenReturn(Map.of(2L, "INTERESTED"));
     when(introductionQueryRepository.findIntroducedMemberIds(memberId, memberIds))
         .thenReturn(Set.of(3L));
+    when(profilePhotoVisibilityPolicy.findPhotoVisibleIds(memberId, memberIds))
+        .thenReturn(Set.of(2L));
+    when(findDominantPersonalityTypesUseCase.findDominantPersonalityTypes(memberIds))
+        .thenReturn(Map.of(2L, "DEVOTED_ROMANTIC", 3L, "RATIONAL_CENTRIST"));
 
     List<MemberIntroductionProfileView> views = assembler.assemble(memberId, memberIds);
 
@@ -57,7 +67,7 @@ class MemberIntroductionProfileViewAssemblerTest {
         .containsExactly(
             new MemberIntroductionProfileView(
                 4L,
-                "image4",
+                null,
                 null,
                 "닉네임4",
                 "SEOUL",
@@ -66,10 +76,11 @@ class MemberIntroductionProfileViewAssemblerTest {
                 "ENFP",
                 "NONE",
                 null,
-                false),
+                false,
+                null),
             new MemberIntroductionProfileView(
                 3L,
-                "image3",
+                null,
                 30,
                 "닉네임3",
                 "SEOUL",
@@ -78,7 +89,8 @@ class MemberIntroductionProfileViewAssemblerTest {
                 "ENFP",
                 "NONE",
                 null,
-                true),
+                true,
+                "RATIONAL_CENTRIST"),
             new MemberIntroductionProfileView(
                 2L,
                 "image2",
@@ -90,7 +102,8 @@ class MemberIntroductionProfileViewAssemblerTest {
                 "ENFP",
                 "NONE",
                 "INTERESTED",
-                false));
+                false,
+                "DEVOTED_ROMANTIC"));
   }
 
   @Test

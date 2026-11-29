@@ -17,6 +17,7 @@ public class GetFeedService implements GetFeedUseCase {
   private final LikedFeedReader likedFeedReader;
   private final FeedPollVotesReader feedPollVotesReader;
   private final FeedViewAssembler feedViewAssembler;
+  private final FeedAuthorPhotoVisibility feedAuthorPhotoVisibility;
 
   @Override
   public FeedView getFeed(long memberId, long feedId) {
@@ -28,6 +29,8 @@ public class GetFeedService implements GetFeedUseCase {
         accessibleFeed.isMine(),
         likedFeedReader.isLiked(memberId, feedId),
         feedCountReader.read(feedId),
-        feedPollVotesReader.read(me, accessibleFeed.feed()));
+        feedPollVotesReader.read(me, accessibleFeed.feed()),
+        accessibleFeed.isMine()
+            || feedAuthorPhotoVisibility.isVisible(memberId, accessibleFeed.author()));
   }
 }

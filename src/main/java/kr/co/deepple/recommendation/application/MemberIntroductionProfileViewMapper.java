@@ -23,7 +23,8 @@ public class MemberIntroductionProfileViewMapper {
                 view.mbti(),
                 view.religion(),
                 view.likeLevel(),
-                view.isIntroduced()))
+                view.isIntroduced(),
+                view.personalityType()))
         .toList();
   }
 
@@ -42,7 +43,8 @@ public class MemberIntroductionProfileViewMapper {
                 view.mbti(),
                 null,
                 view.likeLevel(),
-                view.isIntroduced()))
+                view.isIntroduced(),
+                view.personalityType()))
         .toList();
   }
 }

@@ -32,7 +32,7 @@ public class CreateFeedCommentService implements CreateFeedCommentUseCase {
     feedCommentCounter.loadIfAbsent(feedId);
     FeedComment comment = feedCommentRepository.save(newComment);
     feedCommentCounter.increase(feedId);
-    return feedViewAssembler.toCommentView(new FeedCommentWithAuthor(comment, me), 0L, me);
+    return feedViewAssembler.toCommentView(new FeedCommentWithAuthor(comment, me), 0L, me, true);
   }
 
   private FeedComment newComment(FeedAuthor me, long feedId, FeedCommentCreateRequest request) {
