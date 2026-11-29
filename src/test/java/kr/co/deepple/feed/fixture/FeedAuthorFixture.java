@@ -20,6 +20,7 @@ public class FeedAuthorFixture {
   private String activityStatus;
   private Instant activityStatusUpdatedAt;
   private String grade;
+  private String gender = "MALE";
   private String nickname;
   private Integer yearOfBirth;
 
@@ -42,6 +43,7 @@ public class FeedAuthorFixture {
     setField(author, "activityStatus", activityStatus);
     setField(author, "activityStatusUpdatedAt", activityStatusUpdatedAt);
     setField(author, "grade", grade);
+    setField(author, "gender", gender);
     setField(author, "nickname", nickname);
     setField(author, "yearOfBirth", yearOfBirth);
     return author;

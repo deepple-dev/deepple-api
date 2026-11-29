@@ -22,12 +22,14 @@ import kr.co.deepple.feed.application.port.out.FeedAuthorRepository;
 import kr.co.deepple.feed.application.port.out.FeedCommentRepository;
 import kr.co.deepple.feed.application.port.out.FeedRepository;
 import kr.co.deepple.feed.application.port.out.HomeFeedCacheRepository;
+import kr.co.deepple.feed.domain.FeedAudience;
 import kr.co.deepple.feed.domain.FeedAuthor;
 import kr.co.deepple.feed.domain.FeedComment;
 import kr.co.deepple.feed.domain.FeedCommentStatus;
 import kr.co.deepple.feed.domain.FeedErrorCode;
 import kr.co.deepple.feed.domain.FeedImage;
 import kr.co.deepple.feed.domain.FeedStatus;
+import kr.co.deepple.feed.domain.FeedTargetGender;
 import kr.co.deepple.feed.fixture.FeedAuthorFixture;
 import kr.co.deepple.feed.fixture.FeedCommentFixture;
 import kr.co.deepple.feed.fixture.OfficialFeedFixture;
@@ -48,6 +50,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 @DisplayName("관리자 피드 API 통합 테스트")
 class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
+
+  private static final FeedAudience GOLD_MALE = new FeedAudience("GOLD", "MALE");
+  private static final FeedAudience GOLD_FEMALE = new FeedAudience("GOLD", "FEMALE");
+  private static final FeedAudience SILVER_MALE = new FeedAudience("SILVER", "MALE");
 
   private static final long ADMIN_ID = 1L;
   private static final long OTHER_ADMIN_ID = 2L;
@@ -159,7 +165,7 @@ class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  @DisplayName("관리자 피드는 공식 계정 작성자로 저장하고 공개하면 대상 등급의 홈 목록에 넣는다")
+  @DisplayName("관리자 피드는 공식 계정 작성자로 저장하고 공개하면 대상 성별의 모든 등급 홈 목록에 넣는다")
   void createOfficialFeed() {
     // given
     Image first = saveAdminImage(ADMIN_ID);
@@ -169,7 +175,7 @@ class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
             "11월 이벤트",
             "매일 접속하면 하트 두 배",
             List.of(second.getId(), first.getId()),
-            List.of("GOLD"),
+            FeedTargetGender.MALE,
             true,
             true);
 
@@ -184,13 +190,32 @@ class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
     assertThat(view.images())
         .extracting(FeedImageView::imageId)
         .containsExactly(second.getId(), first.getId());
-    assertThat(view.targetGrades()).containsExactly("GOLD");
+    assertThat(view.targetGender()).isEqualTo("MALE");
     assertThat(view.isPinned()).isTrue();
     assertThat(view.publishedAt()).isNotNull();
     assertThat(feedRepository.findById(view.feedId()).orElseThrow().getAuthorId())
         .isEqualTo(official.getId());
-    assertThat(homeFeedIds("GOLD")).containsExactly(view.feedId());
-    assertThat(homeFeedIds("SILVER")).isEmpty();
+    assertThat(homeFeedIds(GOLD_MALE)).containsExactly(view.feedId());
+    assertThat(homeFeedIds(SILVER_MALE)).containsExactly(view.feedId());
+    assertThat(homeFeedIds(GOLD_FEMALE)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("공개 대상 성별을 보내지 않으면 전체 공개로 저장한다")
+  void createOfficialFeedForAllByDefault() {
+    // given
+    Image image = saveAdminImage(ADMIN_ID);
+
+    // when
+    AdminOfficialFeedView view =
+        createOfficialFeedService.createOfficialFeed(
+            ADMIN_ID, UUID.randomUUID().toString(), createRequest(image.getId()));
+    awaitEventProcessing();
+
+    // then
+    assertThat(view.targetGender()).isEqualTo("ALL");
+    assertThat(homeFeedIds(GOLD_MALE)).containsExactly(view.feedId());
+    assertThat(homeFeedIds(GOLD_FEMALE)).containsExactly(view.feedId());
   }
 
   @Test
@@ -288,7 +313,7 @@ class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
     // then
     assertThat(view.status()).isEqualTo("PUBLISHED");
     assertThat(view.publishedAt()).isNotNull();
-    assertThat(homeFeedIds("GOLD")).containsExactly(feedId);
+    assertThat(homeFeedIds(GOLD_MALE)).containsExactly(feedId);
   }
 
   @Test
@@ -315,14 +340,14 @@ class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
     long feedId = savePhotoFeed(ImageStatus.COMPLETED);
     changeAdminFeedStatusService.changeUserFeedStatus(feedId, FeedStatus.PUBLISHED);
     awaitEventProcessing();
-    assertThat(homeFeedIds("GOLD")).containsExactly(feedId);
+    assertThat(homeFeedIds(GOLD_MALE)).containsExactly(feedId);
 
     // when
     changeAdminFeedStatusService.changeUserFeedStatus(feedId, FeedStatus.REJECTED);
     awaitEventProcessing();
 
     // then
-    assertThat(homeFeedIds("GOLD")).isEmpty();
+    assertThat(homeFeedIds(GOLD_MALE)).isEmpty();
   }
 
   @Test
@@ -368,28 +393,30 @@ class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  @DisplayName("관리자 피드의 대상 등급과 공개 여부를 바꾸면 홈 목록도 맞춘다")
+  @DisplayName("관리자 피드의 공개 대상 성별과 공개 여부를 바꾸면 홈 목록도 맞춘다")
   void syncHomeWhenOfficialFeedChanges() {
     // given
     long feedId = saveOfficialFeed(true);
-    homeFeedCacheRepository.add("GOLD", new HomeFeedSortKey(feedId, 1L));
-    homeFeedCacheRepository.add("SILVER", new HomeFeedSortKey(feedId, 1L));
+    homeFeedCacheRepository.add(GOLD_MALE, new HomeFeedSortKey(feedId, 1L));
+    homeFeedCacheRepository.add(GOLD_FEMALE, new HomeFeedSortKey(feedId, 1L));
 
     // when
-    updateOfficialFeedService.updateOfficialFeed(
-        feedId, new AdminFeedUpdateRequest(null, null, null, List.of("GOLD"), null));
+    AdminOfficialFeedView view =
+        updateOfficialFeedService.updateOfficialFeed(
+            feedId, new AdminFeedUpdateRequest(null, null, null, FeedTargetGender.MALE, null));
     awaitEventProcessing();
 
     // then
-    assertThat(homeFeedIds("GOLD")).containsExactly(feedId);
-    assertThat(homeFeedIds("SILVER")).isEmpty();
+    assertThat(view.targetGender()).isEqualTo("MALE");
+    assertThat(homeFeedIds(GOLD_MALE)).containsExactly(feedId);
+    assertThat(homeFeedIds(GOLD_FEMALE)).isEmpty();
 
     // when
     changeAdminFeedStatusService.changeOfficialFeedStatus(feedId, FeedStatus.HIDDEN);
     awaitEventProcessing();
 
     // then
-    assertThat(homeFeedIds("GOLD")).isEmpty();
+    assertThat(homeFeedIds(GOLD_MALE)).isEmpty();
   }
 
   @Test
@@ -458,7 +485,8 @@ class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
         feedRepository
             .save(TextFeedFixture.builder().authorId(member.getId()).grade("GOLD").build())
             .getId();
-    homeFeedCacheRepository.add("GOLD", new HomeFeedSortKey(feedId, 1L));
+    homeFeedCacheRepository.add(GOLD_MALE, new HomeFeedSortKey(feedId, 1L));
+    homeFeedCacheRepository.add(GOLD_FEMALE, new HomeFeedSortKey(feedId, 1L));
 
     // when
     deleteAdminFeedService.deleteUserFeed(feedId);
@@ -466,7 +494,8 @@ class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
 
     // then
     assertThat(feedRepository.findById(feedId).orElseThrow().isDeleted()).isTrue();
-    assertThat(homeFeedIds("GOLD")).isEmpty();
+    assertThat(homeFeedIds(GOLD_MALE)).isEmpty();
+    assertThat(homeFeedIds(GOLD_FEMALE)).isEmpty();
     assertThatThrownBy(() -> deleteAdminFeedService.deleteUserFeed(feedId))
         .isInstanceOf(DeeppleException.class)
         .extracting("errorCode")
@@ -633,8 +662,8 @@ class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
         "select count(*) from feed_images where feed_id = ?", Long.class, feedId);
   }
 
-  private List<Long> homeFeedIds(String grade) {
-    return homeFeedCacheRepository.findSortKeys(grade, Long.MAX_VALUE, 10).stream()
+  private List<Long> homeFeedIds(FeedAudience audience) {
+    return homeFeedCacheRepository.findSortKeys(audience, Long.MAX_VALUE, 10).stream()
         .map(HomeFeedSortKey::feedId)
         .toList();
   }

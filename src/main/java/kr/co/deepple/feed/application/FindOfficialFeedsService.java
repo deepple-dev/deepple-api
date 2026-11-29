@@ -18,6 +18,7 @@ import kr.co.deepple.feed.application.port.in.FindOfficialFeedsUseCase;
 import kr.co.deepple.feed.application.port.out.FeedRepository;
 import kr.co.deepple.feed.domain.Feed;
 import kr.co.deepple.feed.domain.FeedAuthor;
+import kr.co.deepple.feed.domain.FeedTargetGender;
 import kr.co.deepple.feed.domain.OfficialFeed;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
@@ -46,8 +47,9 @@ public class FindOfficialFeedsService implements FindOfficialFeedsUseCase {
     if (me.hasNoGrade()) {
       return OfficialFeedGridViews.empty();
     }
-    List<OfficialFeed> feeds = findFeeds(me.getGrade(), cursor);
-    return toGridViews(feeds, feedRepository.countOfficialFeeds(me.getGrade()));
+    Set<FeedTargetGender> targetGenders = FeedTargetGender.visibleTo(me.getGender());
+    List<OfficialFeed> feeds = findFeeds(targetGenders, cursor);
+    return toGridViews(feeds, feedRepository.countOfficialFeeds(targetGenders));
   }
 
   @Override
@@ -57,7 +59,7 @@ public class FindOfficialFeedsService implements FindOfficialFeedsUseCase {
     if (me.hasNoGrade()) {
       return FeedViews.empty();
     }
-    List<OfficialFeed> feeds = findFeeds(me.getGrade(), cursor);
+    List<OfficialFeed> feeds = findFeeds(FeedTargetGender.visibleTo(me.getGender()), cursor);
     if (isLastPage(feeds)) {
       return new FeedViews(toFeedViews(me, feeds), null, false);
     }
@@ -87,17 +89,18 @@ public class FindOfficialFeedsService implements FindOfficialFeedsUseCase {
         .toList();
   }
 
-  private List<OfficialFeed> findFeeds(String grade, String cursor) {
+  private List<OfficialFeed> findFeeds(Set<FeedTargetGender> targetGenders, String cursor) {
     Optional<OfficialFeedSortKey> after = OfficialFeedSortKey.parse(cursor);
     if (after.isEmpty()) {
-      return feedRepository.findFirstOfficialFeeds(grade, FETCH_LIMIT);
+      return feedRepository.findFirstOfficialFeeds(targetGenders, FETCH_LIMIT);
     }
-    return findFeedsAfter(grade, after.get());
+    return findFeedsAfter(targetGenders, after.get());
   }
 
-  private List<OfficialFeed> findFeedsAfter(String grade, OfficialFeedSortKey after) {
+  private List<OfficialFeed> findFeedsAfter(
+      Set<FeedTargetGender> targetGenders, OfficialFeedSortKey after) {
     return feedRepository.findOfficialFeedsAfter(
-        grade, after.isPinned(), after.publishedAt(), after.feedId(), FETCH_LIMIT);
+        targetGenders, after.isPinned(), after.publishedAt(), after.feedId(), FETCH_LIMIT);
   }
 
   private OfficialFeedGridViews toGridViews(List<OfficialFeed> feeds, long totalCount) {

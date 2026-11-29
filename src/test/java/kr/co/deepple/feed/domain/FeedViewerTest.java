@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 @DisplayName("피드 조회자 규칙 테스트")
 class FeedViewerTest {
 
-  private static final FeedViewer VIEWER = new FeedViewer(1L, "GOLD", Set.of(3L, 4L));
+  private static final FeedViewer VIEWER = new FeedViewer(1L, Set.of(3L, 4L));
 
   @Test
   @DisplayName("활동 중이고 차단 관계가 아닌 회원의 피드는 볼 수 있다")

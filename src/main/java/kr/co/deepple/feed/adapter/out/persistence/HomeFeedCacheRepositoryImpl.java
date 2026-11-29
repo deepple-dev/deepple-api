@@ -8,7 +8,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import kr.co.deepple.feed.application.dto.HomeFeedSortKey;
 import kr.co.deepple.feed.application.port.out.HomeFeedCacheRepository;
-import kr.co.deepple.feed.domain.FeedGrades;
+import kr.co.deepple.feed.domain.FeedAudience;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations.TypedTuple;
@@ -18,7 +18,7 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
 
-  private static final String KEY_PREFIX = "feed:home:v1:";
+  private static final String KEY_PREFIX = "feed:home:v2:";
   private static final String LOADING_KEY_INFIX = ":loading:";
   private static final String LOADED_MARKER = "loaded";
   private static final double LOADED_MARKER_SCORE = -1.0;
@@ -30,16 +30,16 @@ public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
   private final StringRedisTemplate redisTemplate;
 
   @Override
-  public boolean isLoaded(String grade) {
-    return redisTemplate.opsForZSet().score(buildKey(grade), LOADED_MARKER) != null;
+  public boolean isLoaded(FeedAudience audience) {
+    return redisTemplate.opsForZSet().score(buildKey(audience), LOADED_MARKER) != null;
   }
 
   @Override
-  public List<HomeFeedSortKey> findSortKeys(String grade, long maxScore, int count) {
+  public List<HomeFeedSortKey> findSortKeys(FeedAudience audience, long maxScore, int count) {
     Set<TypedTuple<String>> tuples =
         redisTemplate
             .opsForZSet()
-            .reverseRangeByScoreWithScores(buildKey(grade), MIN_FEED_SCORE, maxScore, 0L, count);
+            .reverseRangeByScoreWithScores(buildKey(audience), MIN_FEED_SCORE, maxScore, 0L, count);
     if (tuples == null) {
       return List.of();
     }
@@ -47,8 +47,8 @@ public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
   }
 
   @Override
-  public void replace(String grade, List<HomeFeedSortKey> sortKeys) {
-    String loadingKey = buildKey(grade) + LOADING_KEY_INFIX + UUID.randomUUID();
+  public void replace(FeedAudience audience, List<HomeFeedSortKey> sortKeys) {
+    String loadingKey = buildKey(audience) + LOADING_KEY_INFIX + UUID.randomUUID();
     redisTemplate.opsForZSet().add(loadingKey, LOADED_MARKER, LOADED_MARKER_SCORE);
     redisTemplate.expire(loadingKey, TTL);
     for (int from = 0; from < sortKeys.size(); from += ADD_BATCH_SIZE) {
@@ -56,23 +56,24 @@ public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
           sortKeys.subList(from, Math.min(from + ADD_BATCH_SIZE, sortKeys.size()));
       redisTemplate.opsForZSet().add(loadingKey, toTuples(batch));
     }
-    redisTemplate.rename(loadingKey, buildKey(grade));
+    redisTemplate.rename(loadingKey, buildKey(audience));
   }
 
   @Override
-  public void add(String grade, HomeFeedSortKey sortKey) {
-    redisTemplate.opsForZSet().add(buildKey(grade), toMember(sortKey.feedId()), sortKey.score());
+  public void add(FeedAudience audience, HomeFeedSortKey sortKey) {
+    redisTemplate.opsForZSet().add(buildKey(audience), toMember(sortKey.feedId()), sortKey.score());
   }
 
   @Override
-  public void remove(String grade, long feedId) {
-    redisTemplate.opsForZSet().remove(buildKey(grade), toMember(feedId));
+  public void remove(FeedAudience audience, long feedId) {
+    redisTemplate.opsForZSet().remove(buildKey(audience), toMember(feedId));
   }
 
   @Override
   public void remove(long feedId) {
     String member = toMember(feedId);
-    FeedGrades.ALL.forEach(grade -> redisTemplate.opsForZSet().remove(buildKey(grade), member));
+    FeedAudience.ALL.forEach(
+        audience -> redisTemplate.opsForZSet().remove(buildKey(audience), member));
   }
 
   @Override
@@ -81,7 +82,8 @@ public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
       return;
     }
     Object[] members = feedIds.stream().map(this::toMember).toArray();
-    FeedGrades.ALL.forEach(grade -> redisTemplate.opsForZSet().remove(buildKey(grade), members));
+    FeedAudience.ALL.forEach(
+        audience -> redisTemplate.opsForZSet().remove(buildKey(audience), members));
   }
 
   private Set<TypedTuple<String>> toTuples(List<HomeFeedSortKey> sortKeys) {
@@ -98,7 +100,7 @@ public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
     return MEMBER_FORMAT.formatted(feedId);
   }
 
-  private String buildKey(String grade) {
-    return KEY_PREFIX + grade;
+  private String buildKey(FeedAudience audience) {
+    return KEY_PREFIX + audience.grade() + ":" + audience.gender();
   }
 }

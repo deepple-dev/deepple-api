@@ -10,8 +10,8 @@ import kr.co.deepple.feed.application.port.out.FeedRepository;
 import kr.co.deepple.feed.application.port.out.FeedSnapshotCacheRepository;
 import kr.co.deepple.feed.application.port.out.HomeFeedCacheRepository;
 import kr.co.deepple.feed.domain.Feed;
+import kr.co.deepple.feed.domain.FeedAudience;
 import kr.co.deepple.feed.domain.FeedAuthor;
-import kr.co.deepple.feed.domain.FeedGrades;
 import kr.co.deepple.feed.domain.UserFeed;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -47,11 +47,11 @@ public class SyncHomeFeedCacheService implements SyncHomeFeedCacheUseCase {
   private void syncHomeFeed(long feedId) {
     Optional<Feed> published =
         feedRepository.findByIdAndDeletedAtIsNull(feedId).filter(Feed::isPublished);
-    Set<String> visibleGrades = published.map(Feed::getVisibleGrades).orElse(Set.of());
+    Set<FeedAudience> visibleAudiences = published.map(Feed::getVisibleAudiences).orElse(Set.of());
     published.ifPresent(this::addToHome);
-    FeedGrades.ALL.stream()
-        .filter(grade -> !visibleGrades.contains(grade))
-        .forEach(grade -> homeFeedCacheRepository.remove(grade, feedId));
+    FeedAudience.ALL.stream()
+        .filter(audience -> !visibleAudiences.contains(audience))
+        .forEach(audience -> homeFeedCacheRepository.remove(audience, feedId));
   }
 
   @Override
@@ -85,6 +85,6 @@ public class SyncHomeFeedCacheService implements SyncHomeFeedCacheUseCase {
 
   private void addToHome(Feed feed) {
     HomeFeedSortKey sortKey = HomeFeedSortKey.of(feed);
-    feed.getVisibleGrades().forEach(grade -> homeFeedCacheRepository.add(grade, sortKey));
+    feed.getVisibleAudiences().forEach(audience -> homeFeedCacheRepository.add(audience, sortKey));
   }
 }

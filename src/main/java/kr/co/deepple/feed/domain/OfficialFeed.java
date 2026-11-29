@@ -1,12 +1,10 @@
 package kr.co.deepple.feed.domain;
 
-import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
-import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
-import jakarta.persistence.JoinColumn;
-import java.util.HashSet;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import java.util.List;
 import java.util.Set;
 import kr.co.deepple.common.exception.DeeppleException;
@@ -14,7 +12,6 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
-import org.hibernate.annotations.BatchSize;
 
 @Entity
 @DiscriminatorValue("OFFICIAL")
@@ -34,11 +31,9 @@ public class OfficialFeed extends Feed {
 
   private Long adminId;
 
-  @ElementCollection
-  @CollectionTable(name = "feed_target_grades", joinColumns = @JoinColumn(name = "feed_id"))
-  @Column(name = "grade", columnDefinition = "varchar(50)")
-  @BatchSize(size = 100)
-  private Set<String> targetGrades = new HashSet<>();
+  @Enumerated(EnumType.STRING)
+  @Column(columnDefinition = "varchar(50)", nullable = false)
+  private FeedTargetGender targetGender;
 
   private OfficialFeed(
       long authorId,
@@ -46,7 +41,7 @@ public class OfficialFeed extends Feed {
       String title,
       String content,
       List<FeedImage> images,
-      Set<String> targetGrades,
+      FeedTargetGender targetGender,
       boolean isPublished,
       boolean isPinned,
       String idempotencyKey) {
@@ -58,7 +53,7 @@ public class OfficialFeed extends Feed {
         idempotencyKey);
     this.adminId = adminId;
     this.title = title;
-    this.targetGrades.addAll(targetGrades);
+    this.targetGender = targetGender;
     this.isPinned = isPinned;
   }
 
@@ -68,21 +63,20 @@ public class OfficialFeed extends Feed {
       @NonNull String title,
       @NonNull String content,
       @NonNull List<FeedImage> images,
-      @NonNull Set<String> targetGrades,
+      @NonNull FeedTargetGender targetGender,
       boolean isPublished,
       boolean isPinned,
       String idempotencyKey) {
     validateTitle(title);
     validateContent(content);
     validateImages(images);
-    validateTargetGrades(targetGrades);
     return new OfficialFeed(
         authorId,
         adminId,
         title,
         content,
         images,
-        targetGrades,
+        targetGender,
         isPublished,
         isPinned,
         idempotencyKey);
@@ -103,10 +97,8 @@ public class OfficialFeed extends Feed {
     applyImages(images);
   }
 
-  public void changeTargetGrades(@NonNull Set<String> targetGrades) {
-    validateTargetGrades(targetGrades);
-    this.targetGrades.clear();
-    this.targetGrades.addAll(targetGrades);
+  public void changeTargetGender(@NonNull FeedTargetGender targetGender) {
+    this.targetGender = targetGender;
   }
 
   public void changePinned(boolean isPinned) {
@@ -138,13 +130,6 @@ public class OfficialFeed extends Feed {
     }
   }
 
-  private static void validateTargetGrades(Set<String> targetGrades) {
-    if (!FeedGrades.ALL.containsAll(targetGrades)) {
-      throw new DeeppleException(
-          FeedErrorCode.INVALID_FEED_TARGET_GRADES, "targetGrades=" + targetGrades);
-    }
-  }
-
   @Override
   public FeedType getType() {
     return FeedType.OFFICIAL;
@@ -156,10 +141,12 @@ public class OfficialFeed extends Feed {
   }
 
   @Override
-  public Set<String> getVisibleGrades() {
-    if (targetGrades.isEmpty()) {
-      return FeedGrades.ALL;
-    }
-    return Set.copyOf(targetGrades);
+  public Set<FeedAudience> getVisibleAudiences() {
+    return FeedAudience.of(FeedAudience.GRADES, targetGender.genders());
+  }
+
+  @Override
+  protected boolean isTargeting(String viewerGrade, String viewerGender) {
+    return targetGender.includes(viewerGender);
   }
 }

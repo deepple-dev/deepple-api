@@ -73,7 +73,12 @@ public abstract class UserFeed extends Feed {
   }
 
   @Override
-  public Set<String> getVisibleGrades() {
-    return Set.of(grade);
+  public Set<FeedAudience> getVisibleAudiences() {
+    return FeedAudience.of(Set.of(grade), FeedAudience.GENDERS);
+  }
+
+  @Override
+  protected boolean isTargeting(String viewerGrade, String viewerGender) {
+    return grade.equals(viewerGrade);
   }
 }

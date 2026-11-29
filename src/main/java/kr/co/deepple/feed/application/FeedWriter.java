@@ -3,7 +3,6 @@ package kr.co.deepple.feed.application;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.IntStream;
 import kr.co.deepple.common.exception.DeeppleException;
 import kr.co.deepple.feed.application.dto.AdminFeedCreateRequest;
@@ -75,7 +74,7 @@ public class FeedWriter {
             request.title(),
             request.content(),
             findAdminImages(request.imageIds()),
-            toTargetGrades(request.targetGrades()),
+            request.targetGenderOrDefault(),
             request.isPublished(),
             request.isPinned(),
             idempotencyKey);
@@ -108,8 +107,8 @@ public class FeedWriter {
         validateImagesProcessed(feed);
       }
     }
-    if (request.targetGrades() != null) {
-      feed.changeTargetGrades(toTargetGrades(request.targetGrades()));
+    if (request.targetGender() != null) {
+      feed.changeTargetGender(request.targetGender());
     }
     if (request.isPinned() != null) {
       feed.changePinned(request.isPinned());
@@ -212,10 +211,6 @@ public class FeedWriter {
           return FeedImage.of(image.imageId(), image.imageKey(), image.thumbnailKey(), index);
         })
         .toList();
-  }
-
-  private Set<String> toTargetGrades(List<String> targetGrades) {
-    return targetGrades == null ? Set.of() : Set.copyOf(targetGrades);
   }
 
   private TextFeed createTextFeed(

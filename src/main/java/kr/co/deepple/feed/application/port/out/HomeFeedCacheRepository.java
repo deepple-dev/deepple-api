@@ -3,18 +3,19 @@ package kr.co.deepple.feed.application.port.out;
 import java.util.Collection;
 import java.util.List;
 import kr.co.deepple.feed.application.dto.HomeFeedSortKey;
+import kr.co.deepple.feed.domain.FeedAudience;
 
 public interface HomeFeedCacheRepository {
 
-  boolean isLoaded(String grade);
+  boolean isLoaded(FeedAudience audience);
 
-  List<HomeFeedSortKey> findSortKeys(String grade, long maxScore, int count);
+  List<HomeFeedSortKey> findSortKeys(FeedAudience audience, long maxScore, int count);
 
-  void replace(String grade, List<HomeFeedSortKey> sortKeys);
+  void replace(FeedAudience audience, List<HomeFeedSortKey> sortKeys);
 
-  void add(String grade, HomeFeedSortKey sortKey);
+  void add(FeedAudience audience, HomeFeedSortKey sortKey);
 
-  void remove(String grade, long feedId);
+  void remove(FeedAudience audience, long feedId);
 
   void remove(long feedId);
 
