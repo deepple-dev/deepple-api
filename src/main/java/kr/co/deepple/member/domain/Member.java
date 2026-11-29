@@ -60,7 +60,7 @@ public class Member extends SoftDeleteBaseEntity implements Persistable<Long> {
         .phoneNumber(PhoneNumber.from(phoneNumber))
         .activityStatus(ActivityStatus.INITIAL)
         .isVip(false)
-        .primaryContactType(PrimaryContactType.NONE)
+        .primaryContactType(PrimaryContactType.PHONE_NUMBER)
         .grade(Grade.SILVER)
         .build();
   }
