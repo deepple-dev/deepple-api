@@ -3,13 +3,18 @@ package kr.co.deepple.feed.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import kr.co.deepple.common.exception.DeeppleException;
 import kr.co.deepple.common.support.IntegrationTestSupport;
+import kr.co.deepple.community.application.port.out.ProfileExchangeRepository;
+import kr.co.deepple.community.domain.ProfileExchangeStatus;
+import kr.co.deepple.community.fixture.ProfileExchangeFixture;
 import kr.co.deepple.feed.application.dto.FeedCommentView;
 import kr.co.deepple.feed.application.dto.FeedCommentViews;
 import kr.co.deepple.feed.application.port.out.FeedAuthorRepository;
@@ -24,6 +29,9 @@ import kr.co.deepple.feed.fixture.FeedAuthorFixture;
 import kr.co.deepple.feed.fixture.FeedBlockFixture;
 import kr.co.deepple.feed.fixture.FeedCommentFixture;
 import kr.co.deepple.feed.fixture.TextFeedFixture;
+import kr.co.deepple.match.application.port.out.MatchRepository;
+import kr.co.deepple.match.domain.MatchStatus;
+import kr.co.deepple.match.fixture.MatchFixture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,6 +54,10 @@ class FindFeedCommentsServiceIntegrationTest extends IntegrationTestSupport {
   @Autowired private FeedBlockRepository feedBlockRepository;
 
   @Autowired private FeedCommentRepository feedCommentRepository;
+
+  @Autowired private MatchRepository matchRepository;
+
+  @Autowired private ProfileExchangeRepository profileExchangeRepository;
 
   private FeedAuthor me;
   private FeedAuthor writer;
@@ -212,6 +224,54 @@ class FindFeedCommentsServiceIntegrationTest extends IntegrationTestSupport {
           assertThat(views.get(comment.getId()).author()).isNull();
           assertThat(views.get(comment.getId()).content()).isNull();
         });
+  }
+
+  @Test
+  @DisplayName("댓글 작성자 사진은 나·매칭 성사·교환 수락 상대·공식 계정만 주고, 그 밖의 회원은 null로 준다")
+  void hideCommentAuthorPhotoByRelation() {
+    // given
+    FeedAuthor matched = feedAuthorRepository.save(activeMember(5L));
+    FeedAuthor approved = feedAuthorRepository.save(activeMember(6L));
+    FeedAuthor official = FeedAuthorFixture.official();
+    me.updateProfileImage("https://cdn/me.webp", Instant.now());
+    writer.updateProfileImage("https://cdn/writer.webp", Instant.now());
+    matched.updateProfileImage("https://cdn/matched.webp", Instant.now());
+    approved.updateProfileImage("https://cdn/approved.webp", Instant.now());
+    official.updateProfileImage("https://cdn/official.webp", Instant.now());
+    feedAuthorRepository.saveAll(List.of(me, writer, matched, approved));
+    official = feedAuthorRepository.save(official);
+    matchRepository.save(
+        MatchFixture.builder()
+            .requesterId(5L)
+            .responderId(MY_MEMBER_ID)
+            .status(MatchStatus.MATCHED)
+            .build());
+    profileExchangeRepository.save(
+        ProfileExchangeFixture.builder()
+            .requesterId(MY_MEMBER_ID)
+            .responderId(6L)
+            .status(ProfileExchangeStatus.APPROVE)
+            .build());
+    long mine = saveComment(me).getId();
+    long others = saveComment(writer).getId();
+    long matchedComment = saveComment(matched).getId();
+    long approvedComment = saveComment(approved).getId();
+    long officialComment = saveComment(official).getId();
+
+    // when
+    Map<Long, String> photos =
+        findFeedCommentsService.findComments(MY_MEMBER_ID, feedId, null).comments().stream()
+            .collect(
+                HashMap::new,
+                (map, view) -> map.put(view.commentId(), view.author().profileImageUrl()),
+                Map::putAll);
+
+    // then
+    assertThat(photos.get(mine)).isEqualTo("https://cdn/me.webp");
+    assertThat(photos.get(others)).isNull();
+    assertThat(photos.get(matchedComment)).isEqualTo("https://cdn/matched.webp");
+    assertThat(photos.get(approvedComment)).isEqualTo("https://cdn/approved.webp");
+    assertThat(photos.get(officialComment)).isEqualTo("https://cdn/official.webp");
   }
 
   @Test

@@ -21,7 +21,8 @@ class MemberIntroductionProfileViewMapperTest {
           "INFJ",
           "BUDDHIST",
           "INTERESTED",
-          true);
+          true,
+          "DECISIVE_INDEPENDENT");
 
   @Test
   @DisplayName("취미가 같은 이성 소개는 취미를 비우고 나머지 값은 그대로 둔다.")
@@ -42,7 +43,8 @@ class MemberIntroductionProfileViewMapperTest {
                 "INFJ",
                 "BUDDHIST",
                 "INTERESTED",
-                true));
+                true,
+                "DECISIVE_INDEPENDENT"));
   }
 
   @Test
@@ -64,6 +66,7 @@ class MemberIntroductionProfileViewMapperTest {
                 "INFJ",
                 null,
                 "INTERESTED",
-                true));
+                true,
+                "DECISIVE_INDEPENDENT"));
   }
 }

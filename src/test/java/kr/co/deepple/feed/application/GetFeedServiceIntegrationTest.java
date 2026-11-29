@@ -4,9 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.util.ReflectionTestUtils.setField;
 
+import java.time.Instant;
 import java.time.Year;
 import kr.co.deepple.common.exception.DeeppleException;
 import kr.co.deepple.common.support.IntegrationTestSupport;
+import kr.co.deepple.community.application.port.out.ProfileExchangeRepository;
+import kr.co.deepple.community.domain.ProfileExchangeStatus;
+import kr.co.deepple.community.fixture.ProfileExchangeFixture;
 import kr.co.deepple.feed.application.dto.FeedView;
 import kr.co.deepple.feed.application.port.out.FeedAuthorRepository;
 import kr.co.deepple.feed.application.port.out.FeedBlockRepository;
@@ -23,6 +27,9 @@ import kr.co.deepple.feed.fixture.FeedBlockFixture;
 import kr.co.deepple.feed.fixture.OfficialFeedFixture;
 import kr.co.deepple.feed.fixture.PollFeedFixture;
 import kr.co.deepple.feed.fixture.TextFeedFixture;
+import kr.co.deepple.match.application.port.out.MatchRepository;
+import kr.co.deepple.match.domain.MatchStatus;
+import kr.co.deepple.match.fixture.MatchFixture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,6 +40,7 @@ class GetFeedServiceIntegrationTest extends IntegrationTestSupport {
 
   private static final long VIEWER_MEMBER_ID = 1L;
   private static final long WRITER_MEMBER_ID = 2L;
+  private static final String WRITER_PHOTO = "https://cdn/writer.webp";
 
   @Autowired private GetFeedService getFeedService;
 
@@ -41,6 +49,10 @@ class GetFeedServiceIntegrationTest extends IntegrationTestSupport {
   @Autowired private FeedAuthorRepository feedAuthorRepository;
 
   @Autowired private FeedBlockRepository feedBlockRepository;
+
+  @Autowired private MatchRepository matchRepository;
+
+  @Autowired private ProfileExchangeRepository profileExchangeRepository;
 
   private FeedAuthor viewer;
   private FeedAuthor writer;
@@ -210,6 +222,90 @@ class GetFeedServiceIntegrationTest extends IntegrationTestSupport {
         .isInstanceOf(DeeppleException.class)
         .extracting("errorCode")
         .isEqualTo(FeedErrorCode.FEED_NOT_FOUND);
+  }
+
+  @Test
+  @DisplayName("매칭 성사·프로필 교환 수락 사이가 아닌 작성자는 사진을 null로 주고 연애 유형 등 나머지는 그대로 준다")
+  void hideAuthorPhotoWithoutRelation() {
+    // given
+    Feed feed = feedRepository.save(writerFeedWithPhoto());
+
+    // when
+    FeedView view = getFeedService.getFeed(VIEWER_MEMBER_ID, feed.getId());
+
+    // then
+    assertThat(view.author().profileImageUrl()).isNull();
+    assertThat(view.author().memberId()).isEqualTo(WRITER_MEMBER_ID);
+    assertThat(view.author().age()).isEqualTo(25);
+  }
+
+  @Test
+  @DisplayName("매칭이 성사된(MATCHED) 작성자는 사진을 준다")
+  void showAuthorPhotoWhenMatched() {
+    // given
+    Feed feed = feedRepository.save(writerFeedWithPhoto());
+    matchRepository.save(
+        MatchFixture.builder()
+            .requesterId(VIEWER_MEMBER_ID)
+            .responderId(WRITER_MEMBER_ID)
+            .status(MatchStatus.MATCHED)
+            .build());
+
+    // when & then
+    assertThat(getFeedService.getFeed(VIEWER_MEMBER_ID, feed.getId()).author().profileImageUrl())
+        .isEqualTo(WRITER_PHOTO);
+  }
+
+  @Test
+  @DisplayName("프로필 교환이 수락된(APPROVE) 작성자는 사진을 준다")
+  void showAuthorPhotoWhenExchangeApproved() {
+    // given
+    Feed feed = feedRepository.save(writerFeedWithPhoto());
+    profileExchangeRepository.save(
+        ProfileExchangeFixture.builder()
+            .requesterId(WRITER_MEMBER_ID)
+            .responderId(VIEWER_MEMBER_ID)
+            .status(ProfileExchangeStatus.APPROVE)
+            .build());
+
+    // when
+    FeedView view = getFeedService.getFeed(VIEWER_MEMBER_ID, feed.getId());
+
+    // then
+    assertThat(view.author().profileImageUrl()).isEqualTo(WRITER_PHOTO);
+  }
+
+  @Test
+  @DisplayName("내 피드와 공식 계정 피드는 작성자 사진을 그대로 준다")
+  void showOwnAndOfficialAuthorPhoto() {
+    // given
+    viewer.updateProfileImage("https://cdn/viewer.webp", Instant.now());
+    feedAuthorRepository.save(viewer);
+    Feed mine =
+        feedRepository.save(
+            TextFeedFixture.builder().authorId(viewer.getId()).grade("GOLD").build());
+    FeedAuthor official =
+        feedAuthorRepository.save(FeedAuthorFixture.builder().memberId(99L).build());
+    official.updateProfileImage("https://cdn/official.webp", Instant.now());
+    setOfficial(official);
+    Feed officialFeed =
+        feedRepository.save(OfficialFeedFixture.builder().authorId(official.getId()).build());
+
+    // when & then
+    assertThat(getFeedService.getFeed(VIEWER_MEMBER_ID, mine.getId()).author().profileImageUrl())
+        .isEqualTo("https://cdn/viewer.webp");
+    assertThat(
+            getFeedService
+                .getFeed(VIEWER_MEMBER_ID, officialFeed.getId())
+                .author()
+                .profileImageUrl())
+        .isEqualTo("https://cdn/official.webp");
+  }
+
+  private Feed writerFeedWithPhoto() {
+    writer.updateProfileImage(WRITER_PHOTO, Instant.now());
+    feedAuthorRepository.save(writer);
+    return TextFeedFixture.builder().authorId(writer.getId()).grade("GOLD").build();
   }
 
   private static FeedAuthor activeMember(long memberId, String grade) {

@@ -2,7 +2,9 @@ package kr.co.deepple.feed.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,6 +23,9 @@ import kr.co.deepple.feed.fixture.FeedAuthorFixture;
 import kr.co.deepple.feed.fixture.FeedBlockFixture;
 import kr.co.deepple.feed.fixture.FeedCommentFixture;
 import kr.co.deepple.feed.fixture.TextFeedFixture;
+import kr.co.deepple.match.application.port.out.MatchRepository;
+import kr.co.deepple.match.domain.MatchStatus;
+import kr.co.deepple.match.fixture.MatchFixture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -43,6 +48,8 @@ class FindFeedCommentRepliesServiceIntegrationTest extends IntegrationTestSuppor
   @Autowired private FeedBlockRepository feedBlockRepository;
 
   @Autowired private FeedCommentRepository feedCommentRepository;
+
+  @Autowired private MatchRepository matchRepository;
 
   private FeedAuthor writer;
   private FeedAuthor blockedByMe;
@@ -73,6 +80,33 @@ class FindFeedCommentRepliesServiceIntegrationTest extends IntegrationTestSuppor
     parent =
         feedCommentRepository.save(
             FeedCommentFixture.builder().feedId(feedId).authorId(writer.getId()).build());
+  }
+
+  @Test
+  @DisplayName("답글 작성자 사진은 매칭이 성사된 회원만 주고, 그 밖의 회원은 null로 준다")
+  void hideReplyAuthorPhotoByRelation() {
+    // given
+    FeedAuthor matched = feedAuthorRepository.save(activeMember(5L));
+    writer.updateProfileImage("https://cdn/writer.webp", Instant.now());
+    matched.updateProfileImage("https://cdn/matched.webp", Instant.now());
+    feedAuthorRepository.saveAll(List.of(writer, matched));
+    matchRepository.save(
+        MatchFixture.builder()
+            .requesterId(MY_MEMBER_ID)
+            .responderId(5L)
+            .status(MatchStatus.MATCHED)
+            .build());
+    long writerReply = saveReply(parent, writer).getId();
+    long matchedReply = saveReply(parent, matched).getId();
+
+    // when
+    List<FeedCommentView> replies =
+        findFeedCommentRepliesService.findReplies(MY_MEMBER_ID, parent.getId(), null).comments();
+
+    // then
+    assertThat(replies)
+        .extracting(FeedCommentView::commentId, view -> view.author().profileImageUrl())
+        .containsExactly(tuple(matchedReply, "https://cdn/matched.webp"), tuple(writerReply, null));
   }
 
   @Test

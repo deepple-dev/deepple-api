@@ -27,6 +27,7 @@ import kr.co.deepple.profile.application.dto.ProfileAccessView;
 import kr.co.deepple.profile.application.dto.ProfileExchangeInfo;
 import kr.co.deepple.profile.application.dto.StatusInfo;
 import kr.co.deepple.profile.application.port.in.CheckProfileAccessUseCase;
+import kr.co.deepple.profile.application.port.in.FindPhotoVisibleMemberIdsUseCase;
 import kr.co.deepple.profile.domain.ProfileAccessDeniedReason;
 import kr.co.deepple.profile.domain.ProfileErrorCode;
 import kr.co.deepple.recommendation.application.port.in.FindIntroductionTypeUseCase;
@@ -53,6 +54,7 @@ public class MemberProfileQueryService implements CheckProfileAccessUseCase {
   private final FindLikeLevelUseCase findLikeLevelUseCase;
   private final FindProfileExchangeUseCase findProfileExchangeUseCase;
   private final FindDominantPersonalityTypesUseCase findDominantPersonalityTypesUseCase;
+  private final FindPhotoVisibleMemberIdsUseCase findPhotoVisibleMemberIdsUseCase;
 
   public MemberInfoView getInfoCache(long memberId) {
     MemberDetail member = getMemberDetailUseCase.getMemberDetail(memberId);
@@ -87,8 +89,7 @@ public class MemberProfileQueryService implements CheckProfileAccessUseCase {
             .map(match -> MemberProfileMapper.toMatchInfo(match, memberId))
             .orElse(null);
     String likeLevel = findLikeLevelUseCase.findLikeLevel(memberId, otherMemberId).orElse(null);
-    List<MemberProfileImage> profileImages =
-        findMemberScreeningProfilesUseCase.findProfileImages(otherMemberId);
+    List<MemberProfileImage> profileImages = findVisibleProfileImages(memberId, otherMemberId);
     List<InterviewResultView> interviews =
         findMemberInterviewAnswersUseCase.findPublicInterviewAnswers(otherMemberId).stream()
             .map(answer ->
@@ -115,6 +116,16 @@ public class MemberProfileQueryService implements CheckProfileAccessUseCase {
             .orElse(null),
         introductionType.map(IntroductionInfo::new).orElse(null),
         interviews);
+  }
+
+  /** 사진 공개 규칙을 통과하지 못하면 사진을 하나도 주지 않는다(대표 사진 null, 추가 사진 빈 목록). */
+  private List<MemberProfileImage> findVisibleProfileImages(long memberId, long otherMemberId) {
+    if (findPhotoVisibleMemberIdsUseCase
+        .findPhotoVisibleIds(memberId, List.of(otherMemberId))
+        .isEmpty()) {
+      return List.of();
+    }
+    return findMemberScreeningProfilesUseCase.findProfileImages(otherMemberId);
   }
 
   @Override

@@ -8,7 +8,8 @@ import java.util.Set;
 public record MemberInfo(
     Long id,
     String nickname,
-    String profileImageUrl,
+    @Schema(description = "대표 프로필 사진. 나와 매칭이 성사됐거나 프로필 교환이 수락된 회원(또는 나)만 주고, 그 밖에는 null이다")
+        String profileImageUrl,
     Integer age,
     @Schema(description = "성별. 값은 회원 프로필의 gender와 같다", example = "MALE") String gender,
     Integer height,
@@ -35,5 +36,5 @@ public record MemberInfo(
     @Schema(description = "내가 상대에게 보낸 좋아요 단계. 값은 좋아요의 level과 같다", example = "INTERESTED")
         String likeLevel,
     LocalDateTime lastAccessedAt,
-    @Schema(description = "메인 이미지를 제외한 추가 프로필 이미지 목록 (order 오름차순)")
+    @Schema(description = "메인 이미지를 제외한 추가 프로필 이미지 목록 (order 오름차순). 대표 사진처럼 공개되지 않으면 빈 목록이다")
         List<ProfileImageInfo> additionalProfileImages) {}

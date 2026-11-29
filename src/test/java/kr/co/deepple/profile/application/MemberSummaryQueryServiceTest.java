@@ -21,6 +21,7 @@ import kr.co.deepple.member.application.port.in.MemberDetail;
 import kr.co.deepple.member.application.port.in.MemberProfileImage;
 import kr.co.deepple.member.domain.MemberErrorCode;
 import kr.co.deepple.profile.application.dto.MemberSummaryView;
+import kr.co.deepple.profile.application.port.in.FindPhotoVisibleMemberIdsUseCase;
 import kr.co.deepple.profile.domain.ProfileErrorCode;
 import kr.co.deepple.profile.fixture.MemberDetailFixture;
 import org.junit.jupiter.api.DisplayName;
@@ -42,6 +43,7 @@ class MemberSummaryQueryServiceTest {
   @Mock private FindLikeLevelUseCase findLikeLevelUseCase;
   @Mock private FindProfileExchangeUseCase findProfileExchangeUseCase;
   @Mock private CheckBlockUseCase checkBlockUseCase;
+  @Mock private FindPhotoVisibleMemberIdsUseCase findPhotoVisibleMemberIdsUseCase;
 
   @InjectMocks private MemberSummaryQueryService memberSummaryQueryService;
 
@@ -63,6 +65,8 @@ class MemberSummaryQueryServiceTest {
     given(getMemberDetailUseCase.getMemberDetail(OTHER_MEMBER_ID)).willReturn(other);
     given(findDominantPersonalityTypesUseCase.findDominantPersonalityType(OTHER_MEMBER_ID))
         .willReturn(Optional.of(new DominantPersonalityType("DECISIVE_INDEPENDENT", "자기주도형")));
+    given(findPhotoVisibleMemberIdsUseCase.findPhotoVisibleIds(MEMBER_ID, List.of(OTHER_MEMBER_ID)))
+        .willReturn(Set.of(OTHER_MEMBER_ID));
     given(findMemberScreeningProfilesUseCase.findProfileImages(OTHER_MEMBER_ID))
         .willReturn(
             List.of(
@@ -106,6 +110,8 @@ class MemberSummaryQueryServiceTest {
         .willReturn(MemberDetailFixture.builder().memberId(OTHER_MEMBER_ID).build());
     given(findDominantPersonalityTypesUseCase.findDominantPersonalityType(OTHER_MEMBER_ID))
         .willReturn(Optional.empty());
+    given(findPhotoVisibleMemberIdsUseCase.findPhotoVisibleIds(MEMBER_ID, List.of(OTHER_MEMBER_ID)))
+        .willReturn(Set.of(OTHER_MEMBER_ID));
     given(findMemberScreeningProfilesUseCase.findProfileImages(OTHER_MEMBER_ID))
         .willReturn(List.of(new MemberProfileImage("https://cdn/other.webp", 1, false)));
     given(findLikeLevelUseCase.findLikeLevel(MEMBER_ID, OTHER_MEMBER_ID))
@@ -124,6 +130,26 @@ class MemberSummaryQueryServiceTest {
     assertThat(view.profileExchangeId()).isNull();
     assertThat(view.profileExchangeStatus()).isNull();
     assertThat(view.profileExchangeDirection()).isNull();
+  }
+
+  @Test
+  @DisplayName("매칭 성사·프로필 교환 수락 사이가 아니면 대표 사진을 null로 주고 사진을 조회하지 않는다. 연애 유형은 그대로 준다.")
+  void hidesPhotoWhenNotVisible() {
+    // Given
+    given(getMemberDetailUseCase.getMemberDetail(OTHER_MEMBER_ID))
+        .willReturn(MemberDetailFixture.builder().memberId(OTHER_MEMBER_ID).build());
+    given(findDominantPersonalityTypesUseCase.findDominantPersonalityType(OTHER_MEMBER_ID))
+        .willReturn(Optional.of(new DominantPersonalityType("DECISIVE_INDEPENDENT", "자기주도형")));
+    given(findPhotoVisibleMemberIdsUseCase.findPhotoVisibleIds(MEMBER_ID, List.of(OTHER_MEMBER_ID)))
+        .willReturn(Set.of());
+
+    // When
+    MemberSummaryView view = memberSummaryQueryService.getMemberSummary(MEMBER_ID, OTHER_MEMBER_ID);
+
+    // Then
+    assertThat(view.profileImageUrl()).isNull();
+    assertThat(view.personalityType()).isEqualTo("DECISIVE_INDEPENDENT");
+    verifyNoInteractions(findMemberScreeningProfilesUseCase);
   }
 
   @Test

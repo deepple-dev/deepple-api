@@ -31,6 +31,7 @@ public class FindFeedCommentRepliesService implements FindFeedCommentRepliesUseC
   private final FeedCommentRepository feedCommentRepository;
   private final FeedCommentQueryRepository feedCommentQueryRepository;
   private final FeedViewAssembler feedViewAssembler;
+  private final FeedAuthorPhotoVisibility feedAuthorPhotoVisibility;
 
   @Override
   public FeedCommentViews findReplies(long memberId, long commentId, String cursor) {
@@ -66,8 +67,16 @@ public class FindFeedCommentRepliesService implements FindFeedCommentRepliesUseC
   }
 
   private List<FeedCommentView> toViews(FeedCommentPage page, FeedAuthor me) {
+    Set<Long> photoVisibleMemberIds =
+        feedAuthorPhotoVisibility.findVisibleMemberIds(
+            me.getMemberId(), page.comments().stream().map(FeedCommentWithAuthor::author).toList());
     return page.comments().stream()
-        .map(reply -> feedViewAssembler.toCommentView(reply, 0L, me))
+        .map(reply ->
+            feedViewAssembler.toCommentView(
+                reply,
+                0L,
+                me,
+                FeedAuthorPhotoVisibility.isVisible(reply.author(), photoVisibleMemberIds)))
         .toList();
   }
 

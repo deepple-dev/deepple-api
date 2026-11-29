@@ -17,12 +17,14 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import kr.co.deepple.block.application.port.in.FindBlockedMemberIdsUseCase;
+import kr.co.deepple.datingexam.application.port.in.FindDominantPersonalityTypesUseCase;
 import kr.co.deepple.like.application.dto.LikeView;
 import kr.co.deepple.like.application.dto.LikeViews;
 import kr.co.deepple.like.application.dto.RawLikeView;
 import kr.co.deepple.like.application.port.out.LikeQueryRepository;
 import kr.co.deepple.member.application.port.in.FindMemberPreviewsUseCase;
 import kr.co.deepple.member.application.port.in.MemberPreview;
+import kr.co.deepple.member.application.port.out.spi.ProfilePhotoVisibilityPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -44,6 +46,10 @@ class LikeQueryServiceTest {
   @Mock private FindBlockedMemberIdsUseCase findBlockedMemberIdsUseCase;
 
   @Mock private FindMemberPreviewsUseCase findMemberPreviewsUseCase;
+
+  @Mock private ProfilePhotoVisibilityPolicy profilePhotoVisibilityPolicy;
+
+  @Mock private FindDominantPersonalityTypesUseCase findDominantPersonalityTypesUseCase;
 
   @BeforeEach
   void setUp() {
@@ -229,6 +235,11 @@ class LikeQueryServiceTest {
     given(likeQueryRepository.findSentLikes(senderId, null, Set.of()))
         .willReturn(List.of(new RawLikeView(10L, 200L, true, LocalDateTime.now())));
 
+    given(profilePhotoVisibilityPolicy.findPhotoVisibleIds(senderId, Set.of(200L)))
+        .willReturn(Set.of(200L));
+    given(findDominantPersonalityTypesUseCase.findDominantPersonalityTypes(Set.of(200L)))
+        .willReturn(Map.of(200L, "REALISTIC_SHELTER"));
+
     LikeViews result = likeQueryService.findSentLikes(senderId, null);
 
     LikeView like = result.likes().getFirst();
@@ -238,6 +249,25 @@ class LikeQueryServiceTest {
     assertThat(like.city()).isEqualTo("SEOUL");
     assertThat(like.age()).isEqualTo(LocalDate.now().getYear() - 1995);
     assertThat(like.isMutualLike()).isTrue();
+    assertThat(like.personalityType()).isEqualTo("REALISTIC_SHELTER");
+  }
+
+  @Test
+  @DisplayName("사진 공개 규칙을 통과하지 못한 상대는 사진을 null로 주고 연애 유형은 그대로 준다")
+  void hidePhotoOfOpponentNotVisible() {
+    long receiverId = 1L;
+    given(likeQueryRepository.findReceivedLikes(receiverId, null, Set.of()))
+        .willReturn(List.of(new RawLikeView(10L, 200L, false, LocalDateTime.now())));
+    given(profilePhotoVisibilityPolicy.findPhotoVisibleIds(receiverId, Set.of(200L)))
+        .willReturn(Set.of());
+    given(findDominantPersonalityTypesUseCase.findDominantPersonalityTypes(Set.of(200L)))
+        .willReturn(Map.of(200L, "REALISTIC_SHELTER"));
+
+    LikeView like = likeQueryService.findReceivedLikes(receiverId, null).likes().getFirst();
+
+    assertThat(like.profileImageUrl()).isNull();
+    assertThat(like.nickname()).isEqualTo("nickname200");
+    assertThat(like.personalityType()).isEqualTo("REALISTIC_SHELTER");
   }
 
   @Test

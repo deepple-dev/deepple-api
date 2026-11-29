@@ -85,7 +85,8 @@ public class FindOfficialFeedsService implements FindOfficialFeedsUseCase {
                 false,
                 likedFeedIds.contains(feed.feedId()),
                 counts.get(feed.feedId()),
-                pollVotes.get(feed.feedId())))
+                pollVotes.get(feed.feedId()),
+                true))
         .toList();
   }
 

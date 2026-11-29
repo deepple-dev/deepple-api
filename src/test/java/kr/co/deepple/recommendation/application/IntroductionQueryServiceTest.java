@@ -329,7 +329,8 @@ class IntroductionQueryServiceTest {
         "ENFP",
         religion,
         "INTERESTED",
-        false);
+        false,
+        "DECISIVE_INDEPENDENT");
   }
 
   private MemberSummary memberSummary(long memberId) {

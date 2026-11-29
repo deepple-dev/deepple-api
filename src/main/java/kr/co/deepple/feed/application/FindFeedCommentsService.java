@@ -26,6 +26,7 @@ public class FindFeedCommentsService implements FindFeedCommentsUseCase {
   private final FeedBlockRepository feedBlockRepository;
   private final FeedCommentQueryRepository feedCommentQueryRepository;
   private final FeedViewAssembler feedViewAssembler;
+  private final FeedAuthorPhotoVisibility feedAuthorPhotoVisibility;
 
   @Override
   public FeedCommentViews findComments(long memberId, long feedId, String cursor) {
@@ -49,10 +50,16 @@ public class FindFeedCommentsService implements FindFeedCommentsUseCase {
 
   private List<FeedCommentView> toViews(
       FeedCommentPage page, Map<Long, Long> replyCounts, FeedAuthor me) {
+    Set<Long> photoVisibleMemberIds =
+        feedAuthorPhotoVisibility.findVisibleMemberIds(
+            me.getMemberId(), page.comments().stream().map(FeedCommentWithAuthor::author).toList());
     return page.comments().stream()
         .map(comment ->
             feedViewAssembler.toCommentView(
-                comment, replyCounts.getOrDefault(comment.comment().getId(), 0L), me))
+                comment,
+                replyCounts.getOrDefault(comment.comment().getId(), 0L),
+                me,
+                FeedAuthorPhotoVisibility.isVisible(comment.author(), photoVisibleMemberIds)))
         .toList();
   }
 }

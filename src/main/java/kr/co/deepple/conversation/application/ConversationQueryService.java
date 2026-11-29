@@ -17,6 +17,7 @@ import kr.co.deepple.conversation.application.dto.ConversationDetailView;
 import kr.co.deepple.conversation.application.dto.ConversationView;
 import kr.co.deepple.conversation.application.dto.ConversationViews;
 import kr.co.deepple.conversation.domain.ConversationErrorCode;
+import kr.co.deepple.datingexam.application.port.in.FindDominantPersonalityTypesUseCase;
 import kr.co.deepple.match.application.port.in.FindMatchHistoriesUseCase;
 import kr.co.deepple.match.application.port.in.MatchHistory;
 import kr.co.deepple.member.application.port.in.FindMemberPreviewsUseCase;
@@ -25,6 +26,7 @@ import kr.co.deepple.member.application.port.in.GetMemberDetailUseCase;
 import kr.co.deepple.member.application.port.in.MemberDetail;
 import kr.co.deepple.member.application.port.in.MemberPreview;
 import kr.co.deepple.member.application.port.in.MemberSummary;
+import kr.co.deepple.member.application.port.out.spi.ProfilePhotoVisibilityPolicy;
 import kr.co.deepple.profile.application.port.in.CheckProfileAccessUseCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -44,6 +46,8 @@ public class ConversationQueryService {
   private final FindMemberPreviewsUseCase findMemberPreviewsUseCase;
   private final GetMemberDetailUseCase getMemberDetailUseCase;
   private final CheckProfileAccessUseCase checkProfileAccessUseCase;
+  private final ProfilePhotoVisibilityPolicy profilePhotoVisibilityPolicy;
+  private final FindDominantPersonalityTypesUseCase findDominantPersonalityTypesUseCase;
 
   public ConversationViews findConversations(long memberId, String cursor) {
     Optional<ConversationCursor> after = ConversationCursor.parse(cursor);
@@ -55,15 +59,25 @@ public class ConversationQueryService {
             .toList();
     boolean hasMore = sorted.size() > PAGE_SIZE;
     List<SortedConversation> page = hasMore ? sorted.subList(0, PAGE_SIZE) : sorted;
+    List<Long> counterpartIds =
+        page.stream()
+            .map(sortedConversation -> sortedConversation.conversation().counterpartId())
+            .toList();
     Map<Long, MemberPreview> previews =
-        findMemberPreviewsUseCase.findMemberPreviews(
-            page.stream()
-                .map(sortedConversation -> sortedConversation.conversation().counterpartId())
-                .toList());
+        findMemberPreviewsUseCase.findMemberPreviews(counterpartIds);
+    Set<Long> photoVisibleIds =
+        profilePhotoVisibilityPolicy.findPhotoVisibleIds(memberId, counterpartIds);
+    Map<Long, String> personalityTypes =
+        findDominantPersonalityTypesUseCase.findDominantPersonalityTypes(counterpartIds);
     List<ConversationView> views =
         page.stream()
             .map(SortedConversation::conversation)
-            .map(conversation -> toView(conversation, previews.get(conversation.counterpartId())))
+            .map(conversation ->
+                toView(
+                    conversation,
+                    previews.get(conversation.counterpartId()),
+                    photoVisibleIds.contains(conversation.counterpartId()),
+                    personalityTypes.get(conversation.counterpartId())))
             .toList();
     String nextCursor = hasMore ? page.getLast().cursor().toCursor() : null;
     return new ConversationViews(views, nextCursor, hasMore);
@@ -88,10 +102,11 @@ public class ConversationQueryService {
         new Conversation(memberId, counterpartId, matches, exchange, counterpart.isActive());
     MemberPreview preview =
         findMemberPreviewsUseCase.findMemberPreviews(List.of(counterpartId)).get(counterpartId);
+    boolean photoVisible = profilePhotoVisibilityPolicy.isPhotoVisible(memberId, counterpartId);
     return new ConversationDetailView(
         counterpartId,
         preview == null ? null : preview.nickname(),
-        preview == null ? null : preview.profileImageUrl(),
+        preview == null || !photoVisible ? null : preview.profileImageUrl(),
         preview == null ? null : preview.age(),
         preview == null ? null : preview.gender(),
         conversation.events(),
@@ -100,7 +115,10 @@ public class ConversationQueryService {
         findContact(conversation),
         conversation.needsMyAction(),
         conversation.counterpartActive(),
-        checkProfileAccessUseCase.canViewProfile(memberId, counterpartId));
+        checkProfileAccessUseCase.canViewProfile(memberId, counterpartId),
+        findDominantPersonalityTypesUseCase
+            .findDominantPersonalityTypes(List.of(counterpartId))
+            .get(counterpartId));
   }
 
   private List<Conversation> findConversationsOf(long memberId) {
@@ -134,16 +152,21 @@ public class ConversationQueryService {
         .toList();
   }
 
-  private ConversationView toView(Conversation conversation, MemberPreview preview) {
+  private ConversationView toView(
+      Conversation conversation,
+      MemberPreview preview,
+      boolean photoVisible,
+      String personalityType) {
     return new ConversationView(
         conversation.counterpartId(),
         preview == null ? null : preview.nickname(),
-        preview == null ? null : preview.profileImageUrl(),
+        preview == null || !photoVisible ? null : preview.profileImageUrl(),
         conversation.lastEvent(),
         conversation.counterpartMessage(),
         conversation.needsMyAction(),
         conversation.counterpartActive(),
-        conversation.lastActivityAt());
+        conversation.lastActivityAt(),
+        personalityType);
   }
 
   private ConversationContactView findContact(Conversation conversation) {

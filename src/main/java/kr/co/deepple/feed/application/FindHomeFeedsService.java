@@ -38,6 +38,7 @@ public class FindHomeFeedsService implements FindHomeFeedsUseCase {
   private final LikedFeedReader likedFeedReader;
   private final FeedPollVotesReader feedPollVotesReader;
   private final FeedViewAssembler feedViewAssembler;
+  private final FeedAuthorPhotoVisibility feedAuthorPhotoVisibility;
 
   @Override
   public FeedViews findHomeFeeds(long memberId, String cursor) {
@@ -122,6 +123,9 @@ public class FindHomeFeedsService implements FindHomeFeedsUseCase {
     Map<Long, FeedCounts> counts = feedCountReader.read(feedIds);
     Set<Long> likedFeedIds = likedFeedReader.findLikedFeedIds(me.getMemberId(), feedIds);
     Map<Long, PollVotes> pollVotes = feedPollVotesReader.read(me, feeds);
+    Set<Long> photoVisibleMemberIds =
+        feedAuthorPhotoVisibility.findVisibleMemberIds(
+            me.getMemberId(), feedsWithAuthor.stream().map(FeedWithAuthor::author).toList());
     return feedsWithAuthor.stream()
         .map(feedWithAuthor -> {
           long feedId = feedWithAuthor.feed().feedId();
@@ -131,7 +135,8 @@ public class FindHomeFeedsService implements FindHomeFeedsUseCase {
               false,
               likedFeedIds.contains(feedId),
               counts.get(feedId),
-              pollVotes.get(feedId));
+              pollVotes.get(feedId),
+              FeedAuthorPhotoVisibility.isVisible(feedWithAuthor.author(), photoVisibleMemberIds));
         })
         .toList();
   }

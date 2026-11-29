@@ -7,7 +7,9 @@ import static org.springframework.test.util.ReflectionTestUtils.setField;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import kr.co.deepple.common.support.IntegrationTestSupport;
@@ -33,6 +35,9 @@ import kr.co.deepple.feed.fixture.FeedBlockFixture;
 import kr.co.deepple.feed.fixture.OfficialFeedFixture;
 import kr.co.deepple.feed.fixture.PollFeedFixture;
 import kr.co.deepple.feed.fixture.TextFeedFixture;
+import kr.co.deepple.match.application.port.out.MatchRepository;
+import kr.co.deepple.match.domain.MatchStatus;
+import kr.co.deepple.match.fixture.MatchFixture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -64,6 +69,8 @@ class FindHomeFeedsServiceIntegrationTest extends IntegrationTestSupport {
   @Autowired private VoteFeedService voteFeedService;
 
   @Autowired private UpdateOfficialFeedService updateOfficialFeedService;
+
+  @Autowired private MatchRepository matchRepository;
 
   private FeedAuthor viewer;
   private FeedAuthor writer;
@@ -102,6 +109,41 @@ class FindHomeFeedsServiceIntegrationTest extends IntegrationTestSupport {
     assertThat(views.feeds().get(1).isMine()).isFalse();
     assertThat(views.hasMore()).isFalse();
     assertThat(views.nextCursor()).isNull();
+  }
+
+  @Test
+  @DisplayName("홈 피드 작성자 사진은 매칭이 성사된 회원과 공식 계정만 주고, 그 밖의 회원은 null로 준다")
+  void hideAuthorPhotoByRelation() {
+    // given
+    FeedAuthor matched = feedAuthorRepository.save(activeMember(3L, "GOLD"));
+    writer.updateProfileImage("https://cdn/writer.webp", Instant.now());
+    matched.updateProfileImage("https://cdn/matched.webp", Instant.now());
+    official.updateProfileImage("https://cdn/official.webp", Instant.now());
+    feedAuthorRepository.saveAll(List.of(writer, matched, official));
+    matchRepository.save(
+        MatchFixture.builder()
+            .requesterId(VIEWER_MEMBER_ID)
+            .responderId(3L)
+            .status(MatchStatus.MATCHED)
+            .build());
+    Feed writerFeed = saveUserFeed(writer, "GOLD", 1);
+    Feed matchedFeed = saveUserFeed(matched, "GOLD", 2);
+    Feed officialFeed = saveOfficialFeed(FeedTargetGender.ALL, false, 3);
+
+    // when
+    Map<Long, String> photos =
+        findHomeFeedsService.findHomeFeeds(VIEWER_MEMBER_ID, null).feeds().stream()
+            .collect(
+                HashMap::new,
+                (map, view) -> map.put(view.feedId(), view.author().profileImageUrl()),
+                Map::putAll);
+
+    // then
+    assertThat(photos)
+        .containsOnlyKeys(writerFeed.getId(), matchedFeed.getId(), officialFeed.getId());
+    assertThat(photos.get(writerFeed.getId())).isNull();
+    assertThat(photos.get(matchedFeed.getId())).isEqualTo("https://cdn/matched.webp");
+    assertThat(photos.get(officialFeed.getId())).isEqualTo("https://cdn/official.webp");
   }
 
   @Test
