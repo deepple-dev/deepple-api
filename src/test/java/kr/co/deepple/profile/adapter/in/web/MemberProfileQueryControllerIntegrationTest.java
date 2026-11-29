@@ -298,6 +298,84 @@ class MemberProfileQueryControllerIntegrationTest extends IntegrationTestSupport
   }
 
   @Test
+  @DisplayName("프로필을 볼 수 없으면 403 본문 reason에 이유를 주고, 접근 확인 API도 같은 이유를 준다.")
+  void respondDeniedReasonInForbiddenBodyAndProfileAccess() {
+    Member member = save(MemberFixture.builder().build());
+    Member pendingMember = save(MemberFixture.builder().build());
+    Member rejectedMember = save(MemberFixture.builder().build());
+    Member unrelatedMember = save(MemberFixture.builder().build());
+    Member blockingMember = save(MemberFixture.builder().build());
+    Member deletedMember =
+        save(MemberFixture.builder().activityStatus(ActivityStatus.DELETED).build());
+    save(
+        ProfileExchangeFixture.builder()
+            .requesterId(member.getId())
+            .responderId(pendingMember.getId())
+            .status(ProfileExchangeStatus.WAITING)
+            .build());
+    save(
+        ProfileExchangeFixture.builder()
+            .requesterId(member.getId())
+            .responderId(rejectedMember.getId())
+            .status(ProfileExchangeStatus.REJECTED)
+            .build());
+    save(
+        BlockFixture.builder().blockerId(blockingMember.getId()).blockedId(member.getId()).build());
+
+    Map<Member, String> expectedReasons =
+        Map.of(
+            pendingMember, "PROFILE_EXCHANGE_PENDING",
+            unrelatedMember, "PROFILE_EXCHANGE_REQUIRED",
+            rejectedMember, "PROFILE_UNAVAILABLE",
+            blockingMember, "PROFILE_UNAVAILABLE",
+            deletedMember, "PROFILE_UNAVAILABLE");
+
+    expectedReasons.forEach((otherMember, reason) -> {
+      MvcTestResult profile = get("/member/" + otherMember.getId(), member.getId());
+      MvcTestResult access =
+          get("/member/" + otherMember.getId() + "/profile-access", member.getId());
+
+      assertThat(profile).hasStatus(HttpStatus.FORBIDDEN);
+      assertThat(profile).bodyJson().extractingPath("$.code").isEqualTo("PROFILE_ACCESS_DENIED");
+      assertThat(profile).bodyJson().extractingPath("$.reason").isEqualTo(reason);
+      assertThat(access).hasStatusOk();
+      assertThat(access).bodyJson().extractingPath("$.canView").isEqualTo(false);
+      assertThat(access).bodyJson().extractingPath("$.reason").isEqualTo(reason);
+    });
+  }
+
+  @Test
+  @DisplayName("프로필을 볼 수 있으면 접근 확인 API는 canView true와 reason null로 응답한다.")
+  void respondProfileAccessAllowed() {
+    Member member = save(MemberFixture.builder().build());
+    Member otherMember = save(MemberFixture.builder().build());
+    save(
+        ProfileExchangeFixture.builder()
+            .requesterId(member.getId())
+            .responderId(otherMember.getId())
+            .status(ProfileExchangeStatus.APPROVE)
+            .build());
+
+    MvcTestResult result =
+        get("/member/" + otherMember.getId() + "/profile-access", member.getId());
+
+    assertThat(result).hasStatusOk();
+    assertThat(result).bodyJson().extractingPath("$.canView").isEqualTo(true);
+    assertThat(result).bodyJson().extractingPath("$.reason").isNull();
+  }
+
+  @Test
+  @DisplayName("없는 회원의 프로필 접근을 확인하면 404로 응답한다.")
+  void respondNotFoundWhenProfileAccessMemberDoesNotExist() {
+    Member member = save(MemberFixture.builder().build());
+
+    MvcTestResult result = get("/member/" + Long.MAX_VALUE + "/profile-access", member.getId());
+
+    assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
+    assertThat(result).bodyJson().extractingPath("$.code").isEqualTo("MEMBER_NOT_FOUND");
+  }
+
+  @Test
   @DisplayName("없는 회원의 프로필을 조회하면 404로 응답한다.")
   void respondNotFoundWhenOtherMemberDoesNotExist() {
     Member member = save(MemberFixture.builder().build());

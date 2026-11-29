@@ -39,10 +39,12 @@ import kr.co.deepple.profile.application.dto.MatchInfo;
 import kr.co.deepple.profile.application.dto.MemberInfo;
 import kr.co.deepple.profile.application.dto.MemberInfoView;
 import kr.co.deepple.profile.application.dto.MemberProfileResponse;
+import kr.co.deepple.profile.application.dto.ProfileAccessView;
 import kr.co.deepple.profile.application.dto.ProfileExchangeInfo;
 import kr.co.deepple.profile.application.dto.ProfileImageInfo;
 import kr.co.deepple.profile.application.dto.ProfileInfo;
 import kr.co.deepple.profile.application.dto.StatusInfo;
+import kr.co.deepple.profile.domain.ProfileAccessDeniedReason;
 import kr.co.deepple.profile.domain.ProfileErrorCode;
 import kr.co.deepple.profile.fixture.MemberDetailFixture;
 import kr.co.deepple.recommendation.application.port.in.FindIntroductionTypeUseCase;
@@ -277,13 +279,24 @@ class MemberProfileQueryServiceTest {
     }
 
     @Test
+    @DisplayName("보낸 프로필 교환이 대기 중이어도 좋아요를 받았으면, 권한 존재.")
+    void authorizedWhenLikeReceivedEvenIfProfileExchangeWaiting() {
+      givenOtherMember("ACTIVE");
+      givenProfileExchange(MEMBER_ID, OTHER_MEMBER_ID, "WAITING");
+      given(findLikeLevelUseCase.findLikeLevel(OTHER_MEMBER_ID, MEMBER_ID))
+          .willReturn(Optional.of("INTERESTED"));
+
+      assertAuthorized();
+    }
+
+    @Test
     @DisplayName("매치 신청을 한 경우, 권한이 존재하지 않는다.")
     void deniedWhenOnlyMatchRequestSent() {
       givenOtherMember("ACTIVE");
       given(findMatchBetweenUseCase.hasReceivedMatchRequest(MEMBER_ID, OTHER_MEMBER_ID))
           .willReturn(false);
 
-      assertDenied();
+      assertDenied(ProfileAccessDeniedReason.PROFILE_EXCHANGE_REQUIRED);
       verify(findMatchBetweenUseCase, never()).hasReceivedMatchRequest(OTHER_MEMBER_ID, MEMBER_ID);
     }
 
@@ -294,7 +307,7 @@ class MemberProfileQueryServiceTest {
       given(findLikeLevelUseCase.findLikeLevel(OTHER_MEMBER_ID, MEMBER_ID))
           .willReturn(Optional.empty());
 
-      assertDenied();
+      assertDenied(ProfileAccessDeniedReason.PROFILE_EXCHANGE_REQUIRED);
       verify(findLikeLevelUseCase, never()).findLikeLevel(MEMBER_ID, OTHER_MEMBER_ID);
     }
 
@@ -304,7 +317,7 @@ class MemberProfileQueryServiceTest {
       givenOtherMember("ACTIVE");
       givenProfileExchange(MEMBER_ID, OTHER_MEMBER_ID, "WAITING");
 
-      assertDenied();
+      assertDenied(ProfileAccessDeniedReason.PROFILE_EXCHANGE_PENDING);
     }
 
     @Test
@@ -313,7 +326,7 @@ class MemberProfileQueryServiceTest {
       givenOtherMember("ACTIVE");
       givenProfileExchange(MEMBER_ID, OTHER_MEMBER_ID, "REJECTED");
 
-      assertDenied();
+      assertDenied(ProfileAccessDeniedReason.PROFILE_UNAVAILABLE);
     }
 
     @Test
@@ -324,7 +337,7 @@ class MemberProfileQueryServiceTest {
           .willReturn(Optional.of("DIAMOND_GRADE"));
       given(checkBlockUseCase.isBlocked(OTHER_MEMBER_ID, MEMBER_ID)).willReturn(true);
 
-      assertDenied();
+      assertDenied(ProfileAccessDeniedReason.PROFILE_UNAVAILABLE);
       verify(checkBlockUseCase, never()).isBlocked(MEMBER_ID, OTHER_MEMBER_ID);
     }
 
@@ -345,7 +358,7 @@ class MemberProfileQueryServiceTest {
       given(findIntroductionTypeUseCase.findIntroductionType(MEMBER_ID, OTHER_MEMBER_ID))
           .willReturn(Optional.of("DIAMOND_GRADE"));
 
-      assertDenied();
+      assertDenied(ProfileAccessDeniedReason.PROFILE_UNAVAILABLE);
     }
 
     @Test
@@ -353,23 +366,29 @@ class MemberProfileQueryServiceTest {
     void deniedWhenNoRelation() {
       givenOtherMember("ACTIVE");
 
-      assertDenied();
+      assertDenied(ProfileAccessDeniedReason.PROFILE_EXCHANGE_REQUIRED);
     }
 
     private void assertAuthorized() {
       assertThatCode(() -> memberProfileQueryService.getMemberProfile(MEMBER_ID, OTHER_MEMBER_ID))
           .doesNotThrowAnyException();
       assertThat(memberProfileQueryService.canViewProfile(MEMBER_ID, OTHER_MEMBER_ID)).isTrue();
+      assertThat(memberProfileQueryService.getProfileAccess(MEMBER_ID, OTHER_MEMBER_ID))
+          .isEqualTo(new ProfileAccessView(true, null));
     }
 
-    private void assertDenied() {
+    private void assertDenied(ProfileAccessDeniedReason reason) {
       assertThatThrownBy(
               () -> memberProfileQueryService.getMemberProfile(MEMBER_ID, OTHER_MEMBER_ID))
           .isInstanceOf(DeeppleException.class)
-          .hasFieldOrPropertyWithValue("errorCode", ProfileErrorCode.PROFILE_ACCESS_DENIED);
+          .hasFieldOrPropertyWithValue("errorCode", ProfileErrorCode.PROFILE_ACCESS_DENIED)
+          .extracting(e -> ((DeeppleException) e).getProperties().get("reason"))
+          .isEqualTo(reason.name());
       verify(findMatchBetweenUseCase, never()).findActiveMatchBetween(MEMBER_ID, OTHER_MEMBER_ID);
       verifyNoInteractions(findMemberInterviewAnswersUseCase, findMemberScreeningProfilesUseCase);
       assertThat(memberProfileQueryService.canViewProfile(MEMBER_ID, OTHER_MEMBER_ID)).isFalse();
+      assertThat(memberProfileQueryService.getProfileAccess(MEMBER_ID, OTHER_MEMBER_ID))
+          .isEqualTo(new ProfileAccessView(false, reason));
     }
   }
 

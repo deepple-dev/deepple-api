@@ -23,9 +23,11 @@ import kr.co.deepple.profile.application.dto.IntroductionInfo;
 import kr.co.deepple.profile.application.dto.MatchInfo;
 import kr.co.deepple.profile.application.dto.MemberInfoView;
 import kr.co.deepple.profile.application.dto.MemberProfileResponse;
+import kr.co.deepple.profile.application.dto.ProfileAccessView;
 import kr.co.deepple.profile.application.dto.ProfileExchangeInfo;
 import kr.co.deepple.profile.application.dto.StatusInfo;
 import kr.co.deepple.profile.application.port.in.CheckProfileAccessUseCase;
+import kr.co.deepple.profile.domain.ProfileAccessDeniedReason;
 import kr.co.deepple.profile.domain.ProfileErrorCode;
 import kr.co.deepple.recommendation.application.port.in.FindIntroductionTypeUseCase;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +41,8 @@ public class MemberProfileQueryService implements CheckProfileAccessUseCase {
 
   private static final String ACTIVE = "ACTIVE";
   private static final String PROFILE_EXCHANGE_APPROVE = "APPROVE";
+  private static final String PROFILE_EXCHANGE_WAITING = "WAITING";
+  private static final String REASON_PROPERTY = "reason";
 
   private final GetMemberDetailUseCase getMemberDetailUseCase;
   private final FindMemberScreeningProfilesUseCase findMemberScreeningProfilesUseCase;
@@ -70,9 +74,11 @@ public class MemberProfileQueryService implements CheckProfileAccessUseCase {
         findIntroductionTypeUseCase.findIntroductionType(memberId, otherMemberId);
     Optional<ProfileExchangeSummary> profileExchange =
         findProfileExchangeUseCase.findProfileExchangeBetween(memberId, otherMemberId);
-    if (!canViewProfile(
-        memberId, otherMember, introductionType.isPresent(), profileExchange.orElse(null))) {
-      throw accessDeniedException(memberId, otherMemberId);
+    Optional<ProfileAccessDeniedReason> deniedReason =
+        findDeniedReason(
+            memberId, otherMember, introductionType.isPresent(), profileExchange.orElse(null));
+    if (deniedReason.isPresent()) {
+      throw accessDeniedException(memberId, otherMemberId, deniedReason.get());
     }
 
     MatchInfo matchInfo =
@@ -113,7 +119,18 @@ public class MemberProfileQueryService implements CheckProfileAccessUseCase {
 
   @Override
   public boolean canViewProfile(long memberId, long otherMemberId) {
-    return canViewProfile(
+    return findDeniedReason(memberId, otherMemberId).isEmpty();
+  }
+
+  /** 상대 프로필을 볼 수 있는지와 볼 수 없는 이유. {@link #getMemberProfile}과 같은 규칙이다. */
+  public ProfileAccessView getProfileAccess(long memberId, long otherMemberId) {
+    return findDeniedReason(memberId, otherMemberId)
+        .map(ProfileAccessView::denied)
+        .orElseGet(ProfileAccessView::allowed);
+  }
+
+  private Optional<ProfileAccessDeniedReason> findDeniedReason(long memberId, long otherMemberId) {
+    return findDeniedReason(
         memberId,
         getMemberDetailUseCase.getMemberDetail(otherMemberId),
         findIntroductionTypeUseCase.findIntroductionType(memberId, otherMemberId).isPresent(),
@@ -122,37 +139,41 @@ public class MemberProfileQueryService implements CheckProfileAccessUseCase {
             .orElse(null));
   }
 
-  private boolean canViewProfile(
+  /** 프로필 접근 권한 규칙. 볼 수 있으면 비어 있고, 볼 수 없으면 이유를 준다. */
+  private Optional<ProfileAccessDeniedReason> findDeniedReason(
       long memberId,
       MemberDetail otherMember,
       boolean introduced,
       ProfileExchangeSummary profileExchange) {
     long otherMemberId = otherMember.memberId();
-    if (checkBlockUseCase.isBlocked(otherMemberId, memberId)) {
-      return false;
+    if (checkBlockUseCase.isBlocked(otherMemberId, memberId)
+        || !ACTIVE.equals(otherMember.activityStatus())) {
+      return Optional.of(ProfileAccessDeniedReason.PROFILE_UNAVAILABLE);
     }
-    if (!ACTIVE.equals(otherMember.activityStatus())) {
-      return false;
+    if (introduced
+        || findMatchBetweenUseCase.hasReceivedMatchRequest(memberId, otherMemberId)
+        || findLikeLevelUseCase.findLikeLevel(otherMemberId, memberId).isPresent()) {
+      return Optional.empty();
     }
-    if (introduced) {
-      return true;
+    if (profileExchange == null) {
+      return Optional.of(ProfileAccessDeniedReason.PROFILE_EXCHANGE_REQUIRED);
     }
-    if (findMatchBetweenUseCase.hasReceivedMatchRequest(memberId, otherMemberId)) {
-      return true;
+    if (PROFILE_EXCHANGE_APPROVE.equals(profileExchange.status())
+        || profileExchange.responderId() == memberId) {
+      return Optional.empty();
     }
-    if (findLikeLevelUseCase.findLikeLevel(otherMemberId, memberId).isPresent()) {
-      return true;
+    if (PROFILE_EXCHANGE_WAITING.equals(profileExchange.status())) {
+      return Optional.of(ProfileAccessDeniedReason.PROFILE_EXCHANGE_PENDING);
     }
-    if (profileExchange != null && PROFILE_EXCHANGE_APPROVE.equals(profileExchange.status())) {
-      return true;
-    }
-    return profileExchange != null && profileExchange.responderId() == memberId;
+    return Optional.of(ProfileAccessDeniedReason.PROFILE_UNAVAILABLE);
   }
 
-  private DeeppleException accessDeniedException(long memberId, long otherMemberId) {
+  private DeeppleException accessDeniedException(
+      long memberId, long otherMemberId, ProfileAccessDeniedReason reason) {
     return new DeeppleException(
-        ProfileErrorCode.PROFILE_ACCESS_DENIED,
-        "memberId=" + memberId + ", otherMemberId=" + otherMemberId);
+            ProfileErrorCode.PROFILE_ACCESS_DENIED,
+            "memberId=" + memberId + ", otherMemberId=" + otherMemberId + ", reason=" + reason)
+        .withProperty(REASON_PROPERTY, reason.name());
   }
 
   private Set<InterviewInfoView> toInterviewInfoViews(List<MemberInterviewAnswerDetail> answers) {
