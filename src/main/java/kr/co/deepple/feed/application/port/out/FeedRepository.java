@@ -8,6 +8,7 @@ import java.util.Optional;
 import kr.co.deepple.feed.application.dto.HomeFeedSortKey;
 import kr.co.deepple.feed.domain.Feed;
 import kr.co.deepple.feed.domain.FeedStatus;
+import kr.co.deepple.feed.domain.FeedTargetGender;
 import kr.co.deepple.feed.domain.OfficialFeed;
 import kr.co.deepple.feed.domain.UserFeed;
 import org.springframework.data.domain.Limit;
@@ -65,9 +66,9 @@ public interface FeedRepository extends JpaRepository<Feed, Long> {
       FROM OfficialFeed f
       WHERE f.status = kr.co.deepple.feed.domain.FeedStatus.PUBLISHED
         AND f.deletedAt IS NULL
-        AND (f.targetGrades IS EMPTY OR :grade MEMBER OF f.targetGrades)
+        AND f.targetGender IN :targetGenders
       """)
-  List<HomeFeedSortKey> findHomeOfficialFeedSortKeys(String grade);
+  List<HomeFeedSortKey> findHomeOfficialFeedSortKeys(Collection<FeedTargetGender> targetGenders);
 
   @Query(
       """
@@ -83,26 +84,27 @@ public interface FeedRepository extends JpaRepository<Feed, Long> {
       SELECT f FROM OfficialFeed f
       WHERE f.status = kr.co.deepple.feed.domain.FeedStatus.PUBLISHED
         AND f.deletedAt IS NULL
-        AND (f.targetGrades IS EMPTY OR :grade MEMBER OF f.targetGrades)
+        AND f.targetGender IN :targetGenders
       ORDER BY f.isPinned DESC, f.publishedAt DESC, f.id DESC
       """)
-  List<OfficialFeed> findFirstOfficialFeeds(String grade, Limit limit);
+  List<OfficialFeed> findFirstOfficialFeeds(
+      Collection<FeedTargetGender> targetGenders, Limit limit);
 
   @Query(
       """
       SELECT COUNT(f) FROM OfficialFeed f
       WHERE f.status = kr.co.deepple.feed.domain.FeedStatus.PUBLISHED
         AND f.deletedAt IS NULL
-        AND (f.targetGrades IS EMPTY OR :grade MEMBER OF f.targetGrades)
+        AND f.targetGender IN :targetGenders
       """)
-  long countOfficialFeeds(String grade);
+  long countOfficialFeeds(Collection<FeedTargetGender> targetGenders);
 
   @Query(
       """
       SELECT f FROM OfficialFeed f
       WHERE f.status = kr.co.deepple.feed.domain.FeedStatus.PUBLISHED
         AND f.deletedAt IS NULL
-        AND (f.targetGrades IS EMPTY OR :grade MEMBER OF f.targetGrades)
+        AND f.targetGender IN :targetGenders
         AND ((:isPinned = true AND f.isPinned = false)
           OR (f.isPinned = :isPinned
             AND (f.publishedAt < :publishedAt
@@ -110,5 +112,9 @@ public interface FeedRepository extends JpaRepository<Feed, Long> {
       ORDER BY f.isPinned DESC, f.publishedAt DESC, f.id DESC
       """)
   List<OfficialFeed> findOfficialFeedsAfter(
-      String grade, boolean isPinned, LocalDateTime publishedAt, long feedId, Limit limit);
+      Collection<FeedTargetGender> targetGenders,
+      boolean isPinned,
+      LocalDateTime publishedAt,
+      long feedId,
+      Limit limit);
 }

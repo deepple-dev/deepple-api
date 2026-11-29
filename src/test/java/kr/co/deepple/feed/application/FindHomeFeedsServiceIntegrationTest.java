@@ -8,10 +8,10 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import kr.co.deepple.common.support.IntegrationTestSupport;
+import kr.co.deepple.feed.application.dto.AdminFeedUpdateRequest;
 import kr.co.deepple.feed.application.dto.FeedCreateRequest;
 import kr.co.deepple.feed.application.dto.FeedPollOptionView;
 import kr.co.deepple.feed.application.dto.FeedTextPosition;
@@ -26,6 +26,7 @@ import kr.co.deepple.feed.domain.FeedAuthor;
 import kr.co.deepple.feed.domain.FeedAuthorType;
 import kr.co.deepple.feed.domain.FeedImage;
 import kr.co.deepple.feed.domain.FeedStatus;
+import kr.co.deepple.feed.domain.FeedTargetGender;
 import kr.co.deepple.feed.domain.PollFeed;
 import kr.co.deepple.feed.fixture.FeedAuthorFixture;
 import kr.co.deepple.feed.fixture.FeedBlockFixture;
@@ -62,6 +63,8 @@ class FindHomeFeedsServiceIntegrationTest extends IntegrationTestSupport {
 
   @Autowired private VoteFeedService voteFeedService;
 
+  @Autowired private UpdateOfficialFeedService updateOfficialFeedService;
+
   private FeedAuthor viewer;
   private FeedAuthor writer;
   private FeedAuthor official;
@@ -76,15 +79,15 @@ class FindHomeFeedsServiceIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  @DisplayName("같은 등급의 사용자 피드와 내 등급이 대상인 관리자 피드를 고정 여부, 공개 시각 최신순으로 보여준다")
+  @DisplayName("같은 등급의 사용자 피드와 내 성별이 대상인 관리자 피드를 고정 여부, 공개 시각 최신순으로 보여준다")
   void showFeedsOfMyGradeInOrder() {
     // given
     Feed oldText = saveUserFeed(writer, "GOLD", 1);
     Feed newText = saveUserFeed(writer, "GOLD", 3);
-    Feed officialForAll = saveOfficialFeed(Set.of(), false, 2);
-    Feed pinnedOld = saveOfficialFeed(Set.of("GOLD"), true, 0);
+    Feed officialForAll = saveOfficialFeed(FeedTargetGender.ALL, false, 2);
+    Feed pinnedOld = saveOfficialFeed(FeedTargetGender.MALE, true, 0);
     saveUserFeed(writer, "SILVER", 4);
-    saveOfficialFeed(Set.of("DIAMOND"), false, 5);
+    saveOfficialFeed(FeedTargetGender.FEMALE, false, 5);
 
     // when
     FeedViews views = findHomeFeedsService.findHomeFeeds(VIEWER_MEMBER_ID, null);
@@ -146,7 +149,7 @@ class FindHomeFeedsServiceIntegrationTest extends IntegrationTestSupport {
     // given
     List<Long> pinnedIds = new ArrayList<>();
     for (int minutes = 21; minutes >= 1; minutes--) {
-      pinnedIds.add(saveOfficialFeed(Set.of(), true, minutes).getId());
+      pinnedIds.add(saveOfficialFeed(FeedTargetGender.ALL, true, minutes).getId());
     }
     List<Long> unpinnedIds = new ArrayList<>();
     for (int minutes = 30; minutes >= 1; minutes--) {
@@ -325,6 +328,85 @@ class FindHomeFeedsServiceIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
+  @DisplayName("관리자 피드는 등급과 관계없이 내 성별이 대상일 때 보이고, 사용자 피드는 성별과 관계없이 같은 등급에 보인다")
+  void showOfficialFeedsByGender() {
+    // given
+    feedAuthorRepository.save(
+        FeedAuthorFixture.builder()
+            .memberId(7L)
+            .activityStatus("ACTIVE")
+            .grade("SILVER")
+            .gender("FEMALE")
+            .build());
+    Feed forAll = saveOfficialFeed(FeedTargetGender.ALL, false, 1);
+    Feed forFemale = saveOfficialFeed(FeedTargetGender.FEMALE, false, 2);
+    Feed forMale = saveOfficialFeed(FeedTargetGender.MALE, false, 3);
+    Feed silverText = saveUserFeed(writer, "SILVER", 4);
+    Feed goldText = saveUserFeed(writer, "GOLD", 5);
+
+    // when
+    FeedViews female = findHomeFeedsService.findHomeFeeds(7L, null);
+    FeedViews male = findHomeFeedsService.findHomeFeeds(VIEWER_MEMBER_ID, null);
+
+    // then
+    assertThat(female.feeds())
+        .extracting(FeedView::feedId)
+        .containsExactly(silverText.getId(), forFemale.getId(), forAll.getId());
+    assertThat(male.feeds())
+        .extracting(FeedView::feedId)
+        .containsExactly(goldText.getId(), forMale.getId(), forAll.getId());
+  }
+
+  @Test
+  @DisplayName("관리자 피드의 공개 대상 성별을 바꾸면 홈 목록에서도 옮겨진다")
+  void moveOfficialFeedWhenTargetGenderChanged() {
+    // given
+    Feed feed = saveOfficialFeed(FeedTargetGender.MALE, false, 1);
+    findHomeFeedsService.findHomeFeeds(VIEWER_MEMBER_ID, null);
+    feedAuthorRepository.save(
+        FeedAuthorFixture.builder()
+            .memberId(7L)
+            .activityStatus("ACTIVE")
+            .grade("GOLD")
+            .gender("FEMALE")
+            .build());
+    findHomeFeedsService.findHomeFeeds(7L, null);
+
+    // when
+    updateOfficialFeedService.updateOfficialFeed(
+        feed.getId(), new AdminFeedUpdateRequest(null, null, null, FeedTargetGender.FEMALE, null));
+    awaitEventProcessing();
+
+    // then
+    assertThat(findHomeFeedsService.findHomeFeeds(VIEWER_MEMBER_ID, null).feeds()).isEmpty();
+    assertThat(findHomeFeedsService.findHomeFeeds(7L, null).feeds())
+        .extracting(FeedView::feedId)
+        .containsExactly(feed.getId());
+  }
+
+  @Test
+  @DisplayName("성별을 모르는 회원에게는 빈 목록을 준다")
+  void emptyForMemberWithoutGender() {
+    // given
+    feedAuthorRepository.save(
+        FeedAuthorFixture.builder()
+            .memberId(6L)
+            .activityStatus("ACTIVE")
+            .grade("GOLD")
+            .gender(null)
+            .build());
+    saveUserFeed(writer, "GOLD", 0);
+    saveOfficialFeed(FeedTargetGender.ALL, false, 1);
+
+    // when
+    FeedViews views = findHomeFeedsService.findHomeFeeds(6L, null);
+
+    // then
+    assertThat(views.feeds()).isEmpty();
+    assertThat(views.hasMore()).isFalse();
+  }
+
+  @Test
   @DisplayName("등급이 없는 회원에게는 빈 목록을 준다")
   void emptyForMemberWithoutGrade() {
     // given
@@ -349,11 +431,11 @@ class FindHomeFeedsServiceIntegrationTest extends IntegrationTestSupport {
             .build());
   }
 
-  private Feed saveOfficialFeed(Set<String> targetGrades, boolean isPinned, int minutes) {
+  private Feed saveOfficialFeed(FeedTargetGender targetGender, boolean isPinned, int minutes) {
     return feedRepository.save(
         OfficialFeedFixture.builder()
             .authorId(official.getId())
-            .targetGrades(targetGrades)
+            .targetGender(targetGender)
             .isPinned(isPinned)
             .publishedAt(BASE_TIME.plusMinutes(minutes))
             .build());

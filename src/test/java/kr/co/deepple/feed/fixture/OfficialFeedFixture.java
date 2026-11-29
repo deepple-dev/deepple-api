@@ -4,8 +4,8 @@ import static org.springframework.test.util.ReflectionTestUtils.setField;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Set;
 import kr.co.deepple.feed.domain.FeedImage;
+import kr.co.deepple.feed.domain.FeedTargetGender;
 import kr.co.deepple.feed.domain.OfficialFeed;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -24,7 +24,7 @@ public class OfficialFeedFixture {
   private String content = "11월 이벤트 안내";
   private List<FeedImage> images =
       List.of(FeedImage.of(1L, "images/admins/1/1.webp", "images/admins/1/1-thumbnail.webp", 0));
-  private Set<String> targetGrades = Set.of();
+  private FeedTargetGender targetGender = FeedTargetGender.ALL;
   private boolean isPublished = true;
   private boolean isPinned;
   private String idempotencyKey;
@@ -43,7 +43,7 @@ public class OfficialFeedFixture {
             title,
             content,
             images,
-            targetGrades,
+            targetGender,
             isPublished,
             isPinned,
             idempotencyKey);

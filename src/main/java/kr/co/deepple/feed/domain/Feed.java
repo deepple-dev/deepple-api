@@ -84,7 +84,10 @@ public abstract class Feed extends SoftDeleteBaseEntity {
 
   protected abstract Set<FeedStatus> changeableStatuses();
 
-  public abstract Set<String> getVisibleGrades();
+  /** 이 피드가 들어가는 홈 피드 목록. */
+  public abstract Set<FeedAudience> getVisibleAudiences();
+
+  protected abstract boolean isTargeting(String viewerGrade, String viewerGender);
 
   public abstract boolean isPinned();
 
@@ -96,11 +99,11 @@ public abstract class Feed extends SoftDeleteBaseEntity {
     return status == FeedStatus.PUBLISHED;
   }
 
-  public boolean isVisibleTo(String viewerGrade) {
+  public boolean isVisibleTo(String viewerGrade, String viewerGender) {
     if (viewerGrade == null) {
       return false;
     }
-    return isPublished() && getVisibleGrades().contains(viewerGrade);
+    return isPublished() && isTargeting(viewerGrade, viewerGender);
   }
 
   public boolean isHiddenByReport() {

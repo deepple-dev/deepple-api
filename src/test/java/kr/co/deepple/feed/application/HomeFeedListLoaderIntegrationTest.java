@@ -18,6 +18,7 @@ import kr.co.deepple.feed.application.dto.HomeFeedSortKey;
 import kr.co.deepple.feed.application.port.out.FeedRepository;
 import kr.co.deepple.feed.application.port.out.HomeFeedCacheRepository;
 import kr.co.deepple.feed.domain.Feed;
+import kr.co.deepple.feed.domain.FeedAudience;
 import kr.co.deepple.feed.fixture.TextFeedFixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 @DisplayName("홈 목록 다시 채우기 통합 테스트")
 class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
+
+  private static final FeedAudience GOLD_MALE = new FeedAudience("GOLD", "MALE");
 
   private static final int REQUEST_COUNT = 10;
   private static final long ADD_WAIT_MILLIS = 500L;
@@ -50,7 +53,7 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
                   CompletableFuture.runAsync(
                       () -> {
                         await(ready);
-                        homeFeedListLoader.loadIfNotLoaded("GOLD");
+                        homeFeedListLoader.loadIfNotLoaded(GOLD_MALE);
                       },
                       executor))
               .toList();
@@ -62,8 +65,8 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
 
     // then
     verify(feedRepository, times(1)).findHomeUserFeedSortKeys("GOLD");
-    assertThat(homeFeedCacheRepository.isLoaded("GOLD")).isTrue();
-    assertThat(homeFeedCacheRepository.findSortKeys("GOLD", Long.MAX_VALUE, 10)).isEmpty();
+    assertThat(homeFeedCacheRepository.isLoaded(GOLD_MALE)).isTrue();
+    assertThat(homeFeedCacheRepository.findSortKeys(GOLD_MALE, Long.MAX_VALUE, 10)).isEmpty();
   }
 
   @Test
@@ -89,12 +92,12 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
           .findHomeUserFeedSortKeys("GOLD");
 
       // when
-      homeFeedListLoader.loadIfNotLoaded("GOLD");
+      homeFeedListLoader.loadIfNotLoaded(GOLD_MALE);
     }
 
     // then
     adding.get().join();
-    assertThat(homeFeedCacheRepository.findSortKeys("GOLD", Long.MAX_VALUE, 10))
+    assertThat(homeFeedCacheRepository.findSortKeys(GOLD_MALE, Long.MAX_VALUE, 10))
         .extracting(HomeFeedSortKey::feedId)
         .containsExactly(feed.getId());
   }

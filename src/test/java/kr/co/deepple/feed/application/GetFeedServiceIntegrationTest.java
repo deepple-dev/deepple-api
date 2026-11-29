@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.util.ReflectionTestUtils.setField;
 
 import java.time.Year;
-import java.util.Set;
 import kr.co.deepple.common.exception.DeeppleException;
 import kr.co.deepple.common.support.IntegrationTestSupport;
 import kr.co.deepple.feed.application.dto.FeedView;
@@ -18,6 +17,7 @@ import kr.co.deepple.feed.domain.FeedAuthorType;
 import kr.co.deepple.feed.domain.FeedErrorCode;
 import kr.co.deepple.feed.domain.FeedImage;
 import kr.co.deepple.feed.domain.FeedStatus;
+import kr.co.deepple.feed.domain.FeedTargetGender;
 import kr.co.deepple.feed.fixture.FeedAuthorFixture;
 import kr.co.deepple.feed.fixture.FeedBlockFixture;
 import kr.co.deepple.feed.fixture.OfficialFeedFixture;
@@ -182,8 +182,8 @@ class GetFeedServiceIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  @DisplayName("관리자 피드는 보여줄 등급이 비어 있거나 내 등급을 포함할 때만 보인다")
-  void getOfficialFeedByTargetGrades() {
+  @DisplayName("관리자 피드는 공개 대상이 전체이거나 내 성별일 때만 보인다")
+  void getOfficialFeedByTargetGender() {
     // given
     FeedAuthor official =
         feedAuthorRepository.save(FeedAuthorFixture.builder().memberId(99L).build());
@@ -191,11 +191,11 @@ class GetFeedServiceIntegrationTest extends IntegrationTestSupport {
     Feed forAll =
         feedRepository.save(
             OfficialFeedFixture.builder().authorId(official.getId()).isPinned(true).build());
-    Feed forDiamond =
+    Feed forFemale =
         feedRepository.save(
             OfficialFeedFixture.builder()
                 .authorId(official.getId())
-                .targetGrades(Set.of("DIAMOND"))
+                .targetGender(FeedTargetGender.FEMALE)
                 .build());
 
     // when
@@ -206,7 +206,7 @@ class GetFeedServiceIntegrationTest extends IntegrationTestSupport {
     assertThat(view.isPinned()).isTrue();
     assertThat(view.images()).hasSize(1);
     assertThat(view.textPosition()).isNull();
-    assertThatThrownBy(() -> getFeedService.getFeed(VIEWER_MEMBER_ID, forDiamond.getId()))
+    assertThatThrownBy(() -> getFeedService.getFeed(VIEWER_MEMBER_ID, forFemale.getId()))
         .isInstanceOf(DeeppleException.class)
         .extracting("errorCode")
         .isEqualTo(FeedErrorCode.FEED_NOT_FOUND);

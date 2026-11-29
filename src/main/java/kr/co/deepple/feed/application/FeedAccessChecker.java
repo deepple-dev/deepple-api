@@ -40,7 +40,7 @@ public class FeedAccessChecker {
   }
 
   private FeedAuthor getAccessibleAuthor(Feed feed, FeedAuthor me) {
-    if (!feed.isVisibleTo(me.getGrade())) {
+    if (!feed.isVisibleTo(me.getGrade(), me.getGender())) {
       throw feedNotFoundException(feed.getId(), me);
     }
     FeedAuthor author = feedAuthorReader.getAuthor(feed.getAuthorId());

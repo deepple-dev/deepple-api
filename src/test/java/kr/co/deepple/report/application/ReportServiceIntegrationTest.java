@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.IntStream;
 import kr.co.deepple.common.exception.DeeppleException;
 import kr.co.deepple.common.support.IntegrationTestSupport;
@@ -210,11 +209,7 @@ class ReportServiceIntegrationTest extends IntegrationTestSupport {
     feedAuthorRepository.save(official);
     long officialFeedId =
         feedRepository
-            .save(
-                OfficialFeedFixture.builder()
-                    .authorId(official.getId())
-                    .targetGrades(Set.of())
-                    .build())
+            .save(OfficialFeedFixture.builder().authorId(official.getId()).build())
             .getId();
     ReportCreateRequest wrongReportee =
         new ReportCreateRequest(reporterIds.get(1), "FEED", feedId, "ETC", "");

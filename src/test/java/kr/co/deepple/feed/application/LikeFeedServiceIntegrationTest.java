@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -248,11 +247,7 @@ class LikeFeedServiceIntegrationTest extends IntegrationTestSupport {
     feedAuthorRepository.save(official);
     long officialFeedId =
         feedRepository
-            .save(
-                OfficialFeedFixture.builder()
-                    .authorId(official.getId())
-                    .targetGrades(Set.of())
-                    .build())
+            .save(OfficialFeedFixture.builder().authorId(official.getId()).build())
             .getId();
     long myFeedId = saveFeed(viewer, "GOLD");
 

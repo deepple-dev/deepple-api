@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.util.ReflectionTestUtils.setField;
 
 import java.time.LocalDateTime;
-import java.util.Set;
 import kr.co.deepple.common.support.IntegrationTestSupport;
 import kr.co.deepple.feed.application.dto.FeedView;
 import kr.co.deepple.feed.application.dto.FeedViews;
@@ -16,6 +15,7 @@ import kr.co.deepple.feed.application.port.out.FeedRepository;
 import kr.co.deepple.feed.domain.Feed;
 import kr.co.deepple.feed.domain.FeedAuthor;
 import kr.co.deepple.feed.domain.FeedAuthorType;
+import kr.co.deepple.feed.domain.FeedTargetGender;
 import kr.co.deepple.feed.fixture.FeedAuthorFixture;
 import kr.co.deepple.feed.fixture.FeedCountFixture;
 import kr.co.deepple.feed.fixture.OfficialFeedFixture;
@@ -55,15 +55,15 @@ class FindOfficialFeedsServiceIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  @DisplayName("내 등급에 보이는 공개 관리자 피드만 고정 피드부터 최신순으로 보여준다")
+  @DisplayName("내 성별에 보이는 공개 관리자 피드만 고정 피드부터 최신순으로 보여준다")
   void showVisibleOfficialFeedsInOrder() {
     // given
-    Feed old = saveOfficialFeed(Set.of(), false, true, 1);
-    Feed recent = saveOfficialFeed(Set.of("GOLD"), false, true, 3);
-    Feed multiGrade = saveOfficialFeed(Set.of("GOLD", "DIAMOND"), false, true, 2);
-    Feed pinned = saveOfficialFeed(Set.of(), true, true, 0);
-    saveOfficialFeed(Set.of(), false, false, 4);
-    saveOfficialFeed(Set.of("DIAMOND"), false, true, 5);
+    Feed old = saveOfficialFeed(FeedTargetGender.ALL, false, true, 1);
+    Feed recent = saveOfficialFeed(FeedTargetGender.MALE, false, true, 3);
+    Feed middle = saveOfficialFeed(FeedTargetGender.ALL, false, true, 2);
+    Feed pinned = saveOfficialFeed(FeedTargetGender.ALL, true, true, 0);
+    saveOfficialFeed(FeedTargetGender.ALL, false, false, 4);
+    saveOfficialFeed(FeedTargetGender.FEMALE, false, true, 5);
     feedRepository.save(TextFeedFixture.builder().authorId(1L).grade("GOLD").build());
 
     // when
@@ -73,7 +73,7 @@ class FindOfficialFeedsServiceIntegrationTest extends IntegrationTestSupport {
     // then
     assertThat(views.feeds())
         .extracting(OfficialFeedGridItemView::feedId)
-        .containsExactly(pinned.getId(), recent.getId(), multiGrade.getId(), old.getId());
+        .containsExactly(pinned.getId(), recent.getId(), middle.getId(), old.getId());
     assertThat(views.feeds().getFirst().thumbnailUrl())
         .endsWith("images/admins/1/1-thumbnail.webp");
     assertThat(views.hasMore()).isFalse();
@@ -108,8 +108,8 @@ class FindOfficialFeedsServiceIntegrationTest extends IntegrationTestSupport {
   void showOfficialFeedViewsWithSameCursorAsGrid() {
     // given
     for (int minutes = 1; minutes <= 12; minutes++) {
-      saveOfficialFeed(Set.of(), true, true, minutes);
-      saveOfficialFeed(Set.of(), false, true, minutes);
+      saveOfficialFeed(FeedTargetGender.ALL, true, true, minutes);
+      saveOfficialFeed(FeedTargetGender.ALL, false, true, minutes);
     }
 
     // when
@@ -133,12 +133,12 @@ class FindOfficialFeedsServiceIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  @DisplayName("하나씩 보기 목록도 내 등급에 보이지 않거나 공개되지 않은 관리자 피드는 뺀다")
+  @DisplayName("하나씩 보기 목록도 내 성별에 보이지 않거나 공개되지 않은 관리자 피드는 뺀다")
   void excludeInvisibleOfficialFeedViews() {
     // given
-    Feed visible = saveOfficialFeed(Set.of(), false, true, 1);
-    saveOfficialFeed(Set.of(), false, false, 2);
-    saveOfficialFeed(Set.of("DIAMOND"), false, true, 3);
+    Feed visible = saveOfficialFeed(FeedTargetGender.ALL, false, true, 1);
+    saveOfficialFeed(FeedTargetGender.ALL, false, false, 2);
+    saveOfficialFeed(FeedTargetGender.FEMALE, false, true, 3);
 
     // when
     FeedViews views = findOfficialFeedsService.findOfficialFeedViews(VIEWER_MEMBER_ID, null);
@@ -152,8 +152,8 @@ class FindOfficialFeedsServiceIntegrationTest extends IntegrationTestSupport {
   void continueWithCursor() {
     // given
     for (int minutes = 1; minutes <= 15; minutes++) {
-      saveOfficialFeed(Set.of(), true, true, minutes);
-      saveOfficialFeed(Set.of(), false, true, minutes);
+      saveOfficialFeed(FeedTargetGender.ALL, true, true, minutes);
+      saveOfficialFeed(FeedTargetGender.ALL, false, true, minutes);
     }
 
     // when
@@ -177,11 +177,11 @@ class FindOfficialFeedsServiceIntegrationTest extends IntegrationTestSupport {
   }
 
   private Feed saveOfficialFeed(
-      Set<String> targetGrades, boolean isPinned, boolean isPublished, int minutes) {
+      FeedTargetGender targetGender, boolean isPinned, boolean isPublished, int minutes) {
     return feedRepository.save(
         OfficialFeedFixture.builder()
             .authorId(official.getId())
-            .targetGrades(targetGrades)
+            .targetGender(targetGender)
             .isPinned(isPinned)
             .isPublished(isPublished)
             .publishedAt(isPublished ? BASE_TIME.plusMinutes(minutes) : null)

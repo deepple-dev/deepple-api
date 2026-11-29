@@ -6,6 +6,8 @@ import kr.co.deepple.common.lock.DistributedLockTemplate;
 import kr.co.deepple.feed.application.dto.HomeFeedSortKey;
 import kr.co.deepple.feed.application.port.out.FeedRepository;
 import kr.co.deepple.feed.application.port.out.HomeFeedCacheRepository;
+import kr.co.deepple.feed.domain.FeedAudience;
+import kr.co.deepple.feed.domain.FeedTargetGender;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -19,24 +21,26 @@ public class HomeFeedListLoader {
   private final FeedRepository feedRepository;
   private final DistributedLockTemplate distributedLockTemplate;
 
-  public void loadIfNotLoaded(String grade) {
-    if (homeFeedCacheRepository.isLoaded(grade)) {
+  public void loadIfNotLoaded(FeedAudience audience) {
+    if (homeFeedCacheRepository.isLoaded(audience)) {
       return;
     }
-    distributedLockTemplate.execute(LOCK_KEY, () -> loadIfStillNotLoaded(grade));
+    distributedLockTemplate.execute(LOCK_KEY, () -> loadIfStillNotLoaded(audience));
   }
 
-  private void loadIfStillNotLoaded(String grade) {
-    if (homeFeedCacheRepository.isLoaded(grade)) {
+  private void loadIfStillNotLoaded(FeedAudience audience) {
+    if (homeFeedCacheRepository.isLoaded(audience)) {
       return;
     }
-    homeFeedCacheRepository.replace(grade, findSortKeys(grade));
+    homeFeedCacheRepository.replace(audience, findSortKeys(audience));
   }
 
-  private List<HomeFeedSortKey> findSortKeys(String grade) {
+  private List<HomeFeedSortKey> findSortKeys(FeedAudience audience) {
     return Stream.concat(
-            feedRepository.findHomeUserFeedSortKeys(grade).stream(),
-            feedRepository.findHomeOfficialFeedSortKeys(grade).stream())
+            feedRepository.findHomeUserFeedSortKeys(audience.grade()).stream(),
+            feedRepository
+                .findHomeOfficialFeedSortKeys(FeedTargetGender.visibleTo(audience.gender()))
+                .stream())
         .toList();
   }
 }

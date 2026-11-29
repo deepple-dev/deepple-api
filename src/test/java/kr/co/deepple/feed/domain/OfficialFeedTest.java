@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.IntStream;
 import kr.co.deepple.common.exception.DeeppleException;
 import kr.co.deepple.feed.fixture.OfficialFeedFixture;
@@ -28,31 +27,64 @@ class OfficialFeedTest {
   }
 
   @Test
-  @DisplayName("대상 등급이 없으면 모든 등급에, 있으면 그 등급에만 보인다")
-  void visibleToTargetGrades() {
+  @DisplayName("공개 대상이 전체면 모든 성별에, 남자·여자면 그 성별에만 등급과 관계없이 보인다")
+  void visibleToTargetGender() {
     OfficialFeed all = OfficialFeedFixture.builder().build();
-    OfficialFeed goldOnly = OfficialFeedFixture.builder().targetGrades(Set.of("GOLD")).build();
+    OfficialFeed femaleOnly =
+        OfficialFeedFixture.builder().targetGender(FeedTargetGender.FEMALE).build();
 
-    assertThat(all.isVisibleTo("SILVER")).isTrue();
-    assertThat(goldOnly.isVisibleTo("GOLD")).isTrue();
-    assertThat(goldOnly.isVisibleTo("SILVER")).isFalse();
+    assertThat(all.isVisibleTo("SILVER", "MALE")).isTrue();
+    assertThat(all.isVisibleTo("DIAMOND", "FEMALE")).isTrue();
+    assertThat(femaleOnly.isVisibleTo("SILVER", "FEMALE")).isTrue();
+    assertThat(femaleOnly.isVisibleTo("GOLD", "MALE")).isFalse();
+  }
+
+  @Test
+  @DisplayName("성별을 모르는 조회자에게는 전체 공개 관리자 피드만 보인다")
+  void visibleToViewerWithoutGender() {
+    assertThat(OfficialFeedFixture.builder().build().isVisibleTo("GOLD", null)).isTrue();
+    assertThat(
+            OfficialFeedFixture.builder()
+                .targetGender(FeedTargetGender.MALE)
+                .build()
+                .isVisibleTo("GOLD", null))
+        .isFalse();
   }
 
   @Test
   @DisplayName("등급이 없는 조회자에게는 사용자 피드도 관리자 피드도 보이지 않는다")
   void invisibleToViewerWithoutGrade() {
-    assertThat(OfficialFeedFixture.builder().build().isVisibleTo(null)).isFalse();
-    assertThat(TextFeedFixture.builder().grade("GOLD").build().isVisibleTo(null)).isFalse();
+    assertThat(OfficialFeedFixture.builder().build().isVisibleTo(null, "MALE")).isFalse();
+    assertThat(TextFeedFixture.builder().grade("GOLD").build().isVisibleTo(null, "MALE")).isFalse();
   }
 
   @Test
-  @DisplayName("홈에 보일 등급은 대상 등급이 없으면 모든 등급, 있으면 대상 등급이다")
-  void visibleGrades() {
-    assertThat(OfficialFeedFixture.builder().build().getVisibleGrades())
-        .containsExactlyInAnyOrder("DIAMOND", "GOLD", "SILVER");
+  @DisplayName("홈 피드 목록은 모든 등급에 공개 대상 성별을 곱한 것이다")
+  void visibleAudiences() {
+    assertThat(OfficialFeedFixture.builder().build().getVisibleAudiences())
+        .isEqualTo(FeedAudience.ALL);
     assertThat(
-            OfficialFeedFixture.builder().targetGrades(Set.of("GOLD")).build().getVisibleGrades())
-        .containsExactly("GOLD");
+            OfficialFeedFixture.builder()
+                .targetGender(FeedTargetGender.MALE)
+                .build()
+                .getVisibleAudiences())
+        .containsExactlyInAnyOrder(
+            new FeedAudience("DIAMOND", "MALE"),
+            new FeedAudience("GOLD", "MALE"),
+            new FeedAudience("SILVER", "MALE"));
+  }
+
+  @Test
+  @DisplayName("사용자 피드는 성별과 관계없이 같은 등급에만 보인다")
+  void userFeedVisibleToSameGrade() {
+    TextFeed feed = TextFeedFixture.builder().grade("GOLD").build();
+
+    assertThat(feed.isVisibleTo("GOLD", "MALE")).isTrue();
+    assertThat(feed.isVisibleTo("GOLD", "FEMALE")).isTrue();
+    assertThat(feed.isVisibleTo("SILVER", "MALE")).isFalse();
+    assertThat(feed.getVisibleAudiences())
+        .containsExactlyInAnyOrder(
+            new FeedAudience("GOLD", "MALE"), new FeedAudience("GOLD", "FEMALE"));
   }
 
   @Test
@@ -70,17 +102,13 @@ class OfficialFeedTest {
   }
 
   @Test
-  @DisplayName("대상 등급은 회원 등급 값만 쓸 수 있다")
-  void validateTargetGrades() {
-    assertErrorCode(
-        OfficialFeedFixture.builder().targetGrades(Set.of("BRONZE")),
-        FeedErrorCode.INVALID_FEED_TARGET_GRADES);
-
+  @DisplayName("공개 대상 성별을 바꾼다")
+  void changeTargetGender() {
     OfficialFeed feed = OfficialFeedFixture.builder().build();
-    assertThatThrownBy(() -> feed.changeTargetGrades(Set.of("GOLD", "BRONZE")))
-        .isInstanceOf(DeeppleException.class)
-        .extracting("errorCode")
-        .isEqualTo(FeedErrorCode.INVALID_FEED_TARGET_GRADES);
+
+    feed.changeTargetGender(FeedTargetGender.FEMALE);
+
+    assertThat(feed.getTargetGender()).isEqualTo(FeedTargetGender.FEMALE);
   }
 
   @Test

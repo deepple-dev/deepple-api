@@ -22,7 +22,6 @@ public enum FeedErrorCode implements ErrorCode {
   INVALID_FEED_IMAGES(ErrorType.INVALID_ARGUMENT, "피드 이미지가 올바르지 않습니다."),
   INVALID_FEED_CURSOR(ErrorType.INVALID_ARGUMENT, "커서가 올바르지 않습니다."),
   INVALID_FEED_STATUS(ErrorType.INVALID_ARGUMENT, "피드 상태가 올바르지 않습니다."),
-  INVALID_FEED_TARGET_GRADES(ErrorType.INVALID_ARGUMENT, "대상 등급이 올바르지 않습니다."),
   INVALID_FEED_COMMENT_CONTENT(ErrorType.INVALID_ARGUMENT, "댓글 내용이 올바르지 않습니다."),
   INVALID_PARENT_COMMENT(ErrorType.INVALID_ARGUMENT, "답글에는 답글을 달 수 없습니다."),
   INVALID_FEED_STATUS_CHANGE(ErrorType.FAILED_PRECONDITION, "바꿀 수 없는 피드 상태입니다."),

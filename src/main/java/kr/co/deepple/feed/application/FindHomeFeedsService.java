@@ -3,6 +3,7 @@ package kr.co.deepple.feed.application;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import kr.co.deepple.feed.application.dto.FeedAuthorSnapshot;
@@ -15,6 +16,7 @@ import kr.co.deepple.feed.application.dto.PollVotes;
 import kr.co.deepple.feed.application.port.in.FindHomeFeedsUseCase;
 import kr.co.deepple.feed.application.port.out.FeedBlockRepository;
 import kr.co.deepple.feed.application.port.out.HomeFeedCacheRepository;
+import kr.co.deepple.feed.domain.FeedAudience;
 import kr.co.deepple.feed.domain.FeedAuthor;
 import kr.co.deepple.feed.domain.FeedViewer;
 import lombok.RequiredArgsConstructor;
@@ -41,11 +43,12 @@ public class FindHomeFeedsService implements FindHomeFeedsUseCase {
   public FeedViews findHomeFeeds(long memberId, String cursor) {
     HomeFeedSortKey after = HomeFeedSortKey.parse(cursor).orElse(HomeFeedSortKey.START);
     FeedAuthor me = feedAuthorReader.getMember(memberId);
-    if (me.hasNoGrade()) {
+    Optional<FeedAudience> audience = FeedAudience.of(me);
+    if (audience.isEmpty()) {
       return FeedViews.empty();
     }
-    homeFeedListLoader.loadIfNotLoaded(me.getGrade());
-    Page page = findPage(createViewer(me), after);
+    homeFeedListLoader.loadIfNotLoaded(audience.get());
+    Page page = findPage(audience.get(), createViewer(me), after);
     return toViews(me, page);
   }
 
@@ -53,9 +56,9 @@ public class FindHomeFeedsService implements FindHomeFeedsUseCase {
     return FeedViewer.of(me, feedBlockRepository.findBlockRelatedMemberIds(me.getMemberId()));
   }
 
-  private Page findPage(FeedViewer viewer, HomeFeedSortKey after) {
+  private Page findPage(FeedAudience audience, FeedViewer viewer, HomeFeedSortKey after) {
     List<HomeFeedSortKey> candidates =
-        homeFeedCacheRepository.findSortKeys(viewer.grade(), after.score(), FETCH_SIZE);
+        homeFeedCacheRepository.findSortKeys(audience, after.score(), FETCH_SIZE);
     List<HomeFeedSortKey> pageSortKeys = selectPageSortKeys(candidates, after);
     List<FeedWithAuthor> shownFeeds =
         findFeedsWithAuthor(pageSortKeys).stream()

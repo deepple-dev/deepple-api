@@ -79,7 +79,7 @@ public class AdminFeedViewAssembler {
         feed.getTitle(),
         feed.getContent(),
         toImageViews(feed),
-        feed.getTargetGrades().stream().sorted().toList(),
+        feed.getTargetGender().name(),
         feed.isPinned(),
         feed.getCreatedAt(),
         feed.getPublishedAt());
