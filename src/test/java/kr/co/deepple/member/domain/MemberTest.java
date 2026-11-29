@@ -27,7 +27,8 @@ class MemberTest {
     Assertions.assertThat(member.getId()).isEqualTo(1L);
     Assertions.assertThat(member.isProfileSettingNeeded()).isTrue();
     Assertions.assertThat(member.getPhoneNumber()).isEqualTo(phoneNumber);
-    Assertions.assertThat(member.getPrimaryContactType()).isEqualTo(PrimaryContactType.NONE);
+    Assertions.assertThat(member.getPrimaryContactType())
+        .isEqualTo(PrimaryContactType.PHONE_NUMBER);
     Assertions.assertThat(member.getActivityStatus()).isEqualTo(ActivityStatus.INITIAL);
     Assertions.assertThat(member.isVip()).isFalse();
     Assertions.assertThat(member.isProfilePublic()).isFalse();
