@@ -2,6 +2,7 @@ package kr.co.deepple.member.adapter.in.web;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import kr.co.deepple.auth.application.port.in.LogoutMemberUseCase;
 import kr.co.deepple.common.config.ApiTags;
 import kr.co.deepple.common.security.CurrentMemberId;
@@ -10,10 +11,13 @@ import kr.co.deepple.member.application.MemberContactService;
 import kr.co.deepple.member.application.MemberMapper;
 import kr.co.deepple.member.application.MemberProfileService;
 import kr.co.deepple.member.application.MemberQueryService;
+import kr.co.deepple.member.application.MemberTermsAgreementService;
 import kr.co.deepple.member.application.dto.MemberContactView;
 import kr.co.deepple.member.application.dto.MemberMyProfileResponse;
 import kr.co.deepple.member.application.dto.MemberProfileUpdateRequest;
 import kr.co.deepple.member.application.dto.MemberStatusResponse;
+import kr.co.deepple.member.application.dto.TermsAgreementViews;
+import kr.co.deepple.member.application.dto.TermsAgreementsUpdateRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
@@ -36,6 +40,7 @@ public class MemberController {
   private final MemberContactService memberContactService;
   private final MemberProfileService memberProfileService;
   private final MemberQueryService memberQueryService;
+  private final MemberTermsAgreementService memberTermsAgreementService;
   private final LogoutMemberUseCase logoutMemberUseCase;
   private final RefreshTokenCookies refreshTokenCookies;
 
@@ -101,5 +106,23 @@ public class MemberController {
       @CurrentMemberId long memberId, @RequestBody String phone) {
     memberContactService.updatePhoneNumber(memberId, phone);
     return ResponseEntity.noContent().build();
+  }
+
+  @Operation(
+      summary = "약관 동의 저장 API",
+      description = "보낸 약관만 약관 종류별로 저장한다. 같은 버전에 다시 동의하면 처음 동의한 시각을 유지한다.")
+  @PutMapping("/terms-agreements")
+  public ResponseEntity<Void> agreeTerms(
+      @Valid @RequestBody TermsAgreementsUpdateRequest request, @CurrentMemberId long memberId) {
+    memberTermsAgreementService.agree(memberId, request);
+    return ResponseEntity.noContent().build();
+  }
+
+  @Operation(
+      summary = "약관 동의 조회 API",
+      description = "모든 약관 종류의 동의 상태와 필수 약관 동의 여부를 조회한다. 응답한 적 없는 약관은 동의하지 않은 것으로 내려 준다.")
+  @GetMapping("/terms-agreements")
+  public ResponseEntity<TermsAgreementViews> getTermsAgreements(@CurrentMemberId long memberId) {
+    return ResponseEntity.ok(memberTermsAgreementService.getAgreements(memberId));
   }
 }

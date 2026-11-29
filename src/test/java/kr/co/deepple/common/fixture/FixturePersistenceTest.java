@@ -41,6 +41,7 @@ import kr.co.deepple.interview.fixture.InterviewQuestionFixture;
 import kr.co.deepple.like.fixture.LikeFixture;
 import kr.co.deepple.match.fixture.MatchFixture;
 import kr.co.deepple.member.fixture.MemberFixture;
+import kr.co.deepple.member.fixture.MemberTermsAgreementFixture;
 import kr.co.deepple.member.fixture.ProfileImageFixture;
 import kr.co.deepple.mission.fixture.MemberMissionFixture;
 import kr.co.deepple.mission.fixture.MissionFixture;
@@ -127,6 +128,9 @@ class FixturePersistenceTest extends RepositoryTestSupport {
             "MemberIntroduction",
             (Supplier<Object>) () -> MemberIntroductionFixture.builder().build()),
         arguments("ProfileImage", (Supplier<Object>) () -> ProfileImageFixture.builder().build()),
+        arguments(
+            "MemberTermsAgreement",
+            (Supplier<Object>) () -> MemberTermsAgreementFixture.builder().build()),
         arguments("Mission", (Supplier<Object>) () -> MissionFixture.builder().build()),
         arguments("MemberMission", (Supplier<Object>) () -> MemberMissionFixture.builder().build()),
         arguments(
