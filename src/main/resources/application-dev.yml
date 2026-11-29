@@ -24,6 +24,10 @@ auth:
     verification-code: "008008"
     allow-all: true
 
+# dev는 모든 번호가 008008로 통과해요. 실제 문자는 보내지 않고 로그만 남겨요(FakeSmsSender).
+bizgo:
+  enabled: false
+
 cors:
   allowed-origins:
     - https://admin.deepple.co.kr
