@@ -1,8 +1,12 @@
 package kr.co.deepple.profile.application;
 
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import kr.co.deepple.admin.application.port.in.CountMemberWarningsUseCase;
+import kr.co.deepple.admin.application.port.in.FindMemberSuspensionUseCase;
+import kr.co.deepple.admin.application.port.in.MemberSuspension;
 import kr.co.deepple.interview.application.port.in.FindMemberInterviewAnswersUseCase;
 import kr.co.deepple.member.application.port.in.FindMemberPageUseCase;
 import kr.co.deepple.member.application.port.in.FindMemberScreeningProfilesUseCase;
@@ -37,6 +41,7 @@ public class AdminMemberQueryService {
   private final FindMemberInterviewAnswersUseCase findMemberInterviewAnswersUseCase;
   private final CountMemberWarningsUseCase countMemberWarningsUseCase;
   private final FindMemberNotificationSettingUseCase findMemberNotificationSettingUseCase;
+  private final FindMemberSuspensionUseCase findMemberSuspensionUseCase;
 
   public Page<AdminMemberView> findMembers(
       AdminMemberSearchCondition condition, Pageable pageable) {
@@ -82,6 +87,8 @@ public class AdminMemberQueryService {
             .findMemberNotificationSetting(memberId)
             .map(MemberNotificationSetting::enabledGlobally)
             .orElse(false);
+    MemberSuspension suspension =
+        findMemberSuspensionUseCase.findMemberSuspension(memberId).orElse(null);
 
     return new AdminMemberDetailView(
         new AdminMemberSettingInfo(
@@ -94,7 +101,11 @@ public class AdminMemberQueryService {
             member.primaryContactType(),
             !interviewInfos.isEmpty(),
             warningCount,
-            member.datingExamSubmitted()),
+            member.datingExamSubmitted(),
+            suspension == null ? null : suspension.status(),
+            suspension == null || suspension.expireAt() == null
+                ? null
+                : LocalDateTime.ofInstant(suspension.expireAt(), ZoneId.systemDefault())),
         MemberProfileMapper.toBasicInfo(member),
         new HeartBalanceView(0L, 0L, 0L),
         profileImageUrls,
