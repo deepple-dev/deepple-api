@@ -1,12 +1,13 @@
 package kr.co.deepple.payment.application;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -56,11 +57,12 @@ class OrderServiceTest {
 
   @BeforeEach
   void setUp() {
-    doAnswer(
-            invocation -> {
-              invocation.<Runnable>getArgument(1).run();
-              return null;
-            })
+    // 첫 구매 특가 조회 테스트는 락을 쓰지 않아요
+    lenient()
+        .doAnswer(invocation -> {
+          invocation.<Runnable>getArgument(1).run();
+          return null;
+        })
         .when(distributedLockTemplate)
         .executeInTransaction(anyString(), any(Runnable.class));
   }
@@ -162,5 +164,48 @@ class OrderServiceTest {
                     && event.memberId() == memberId
                     && event.orderId() == orderId
                     && event.amount() == heartAmount));
+  }
+
+  @Test
+  @DisplayName("결제한 적이 없으면 첫 구매 특가를 살 수 있다.")
+  void firstPurchaseAvailableWhenNoOrder() {
+    // given
+    when(orderRepository.existsByMemberId(memberId)).thenReturn(false);
+
+    // when & then
+    assertThat(orderService.isFirstPurchaseAvailable(memberId)).isTrue();
+  }
+
+  @Test
+  @DisplayName("결제한 적이 있으면(환불한 주문 포함) 첫 구매 특가를 살 수 없다.")
+  void firstPurchaseUnavailableWhenOrderExists() {
+    // given
+    when(orderRepository.existsByMemberId(memberId)).thenReturn(true);
+
+    // when & then
+    assertThat(orderService.isFirstPurchaseAvailable(memberId)).isFalse();
+  }
+
+  @Test
+  @DisplayName("첫 구매 특가를 이미 결제한 회원이 또 결제해도 하트는 지급한다.")
+  void purchaseEvenWhenFirstPurchaseRepeated() {
+    // given
+    String firstProductId = HeartPurchaseOption.FIRST_PURCHASE_PRODUCT_ID;
+    when(orderRepository.findByTransactionIdAndPaymentMethod(transactionId, paymentMethod))
+        .thenReturn(Optional.empty());
+    when(orderRepository.existsByMemberId(memberId)).thenReturn(true);
+    when(orderRepository.save(any(Order.class)))
+        .thenReturn(OrderFixture.builder().id(orderId).build());
+    HeartPurchaseOption heartPurchaseOption = mock(HeartPurchaseOption.class);
+    when(heartPurchaseOptionRepository.findByProductIdAndDeletedAtIsNull(firstProductId))
+        .thenReturn(Optional.of(heartPurchaseOption));
+    when(heartPurchaseOption.calculateHeartAmount(quantity)).thenReturn(30L);
+
+    // when
+    orderService.processReceipt(memberId, transactionId, firstProductId, quantity, paymentMethod);
+
+    // then
+    verify(orderRepository).save(any(Order.class));
+    verify(eventPublisher).publishEvent(any(Object.class));
   }
 }

@@ -60,4 +60,12 @@ class HeartPurchaseOptionTest {
     // then
     assertThat(heartAmount).isEqualTo(amount * quantity);
   }
+
+  @Test
+  @DisplayName("첫 구매 특가 상품 ID는 대소문자와 상관없이 알아본다.")
+  void recognizeFirstPurchaseProductIgnoringCase() {
+    assertThat(HeartPurchaseOption.isFirstPurchaseProduct("APP_ITEM_HEART_30_FIRST")).isTrue();
+    assertThat(HeartPurchaseOption.isFirstPurchaseProduct("app_item_heart_30_first")).isTrue();
+    assertThat(HeartPurchaseOption.isFirstPurchaseProduct("APP_ITEM_HEART_30")).isFalse();
+  }
 }

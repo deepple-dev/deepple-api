@@ -5,6 +5,7 @@ import kr.co.deepple.common.exception.DeeppleException;
 import kr.co.deepple.common.lock.DistributedLockTemplate;
 import kr.co.deepple.payment.application.port.out.HeartPurchaseOptionRepository;
 import kr.co.deepple.payment.application.port.out.OrderRepository;
+import kr.co.deepple.payment.domain.HeartPurchaseOption;
 import kr.co.deepple.payment.domain.Order;
 import kr.co.deepple.payment.domain.PaymentErrorCode;
 import kr.co.deepple.payment.domain.PaymentMethod;
@@ -52,6 +53,7 @@ public class OrderService {
       return;
     }
 
+    warnIfFirstPurchaseRepeated(memberId, transactionId, productId);
     Order order = orderRepository.save(Order.of(memberId, transactionId, paymentMethod));
     purchaseHeart(memberId, order.getId(), productId, quantity);
     log.atInfo()
@@ -60,6 +62,25 @@ public class OrderService {
         .addKeyValue("quantity", quantity)
         .addKeyValue("paymentMethod", paymentMethod)
         .log("결제 완료");
+  }
+
+  /** 결제한 적이 없어 첫 구매 특가를 살 수 있는지 (환불한 주문도 결제한 것으로 본다) */
+  public boolean isFirstPurchaseAvailable(long memberId) {
+    return !orderRepository.existsByMemberId(memberId);
+  }
+
+  /**
+   * 첫 구매 특가를 이미 결제한 회원이 또 결제한 경우. 스토어는 이미 돈을 받았으니 하트는 그대로 지급하고 기록만 남긴다. (앱이 특가를 숨기기 전에 두 기기에서 동시에
+   * 결제하면 생길 수 있다)
+   */
+  private void warnIfFirstPurchaseRepeated(long memberId, String transactionId, String productId) {
+    if (HeartPurchaseOption.isFirstPurchaseProduct(productId)
+        && orderRepository.existsByMemberId(memberId)) {
+      log.atWarn()
+          .addKeyValue("memberId", memberId)
+          .addKeyValue("transactionId", transactionId)
+          .log("첫 구매 특가를 이미 결제한 회원이 다시 결제함");
+    }
   }
 
   private String lockKey(String transactionId, PaymentMethod paymentMethod) {

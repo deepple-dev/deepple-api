@@ -21,6 +21,9 @@ import org.hibernate.annotations.SQLDelete;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class HeartPurchaseOption extends SoftDeleteBaseEntity {
 
+  /** 첫 구매 특가 상품 ID. 아직 결제한 적 없는 회원에게만 앱이 보여 준다. */
+  public static final String FIRST_PURCHASE_PRODUCT_ID = "APP_ITEM_HEART_30_FIRST";
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
@@ -60,6 +63,11 @@ public class HeartPurchaseOption extends SoftDeleteBaseEntity {
 
   public long getHeartAmount() {
     return amount.getAmount();
+  }
+
+  /** 스토어 상품 ID(대소문자 무시)가 첫 구매 특가 상품인지 */
+  public static boolean isFirstPurchaseProduct(String productId) {
+    return FIRST_PURCHASE_PRODUCT_ID.equalsIgnoreCase(productId);
   }
 
   public long calculateHeartAmount(int quantity) {

@@ -24,7 +24,7 @@ public class RefundFixture {
   private long orderId = 1L;
   private long memberId = 1L;
   private String transactionId;
-  private String productId = "APP_ITEM_HEART_45";
+  private String productId = "APP_ITEM_HEART_10";
   private int quantity = 1;
   private long refundAmount = 45L;
   private PaymentMethod paymentMethod = PaymentMethod.GOOGLE_PLAY;
