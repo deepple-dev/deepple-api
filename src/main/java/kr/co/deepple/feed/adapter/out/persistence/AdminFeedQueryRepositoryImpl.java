@@ -5,10 +5,12 @@ import static kr.co.deepple.feed.domain.QOfficialFeed.officialFeed;
 import static kr.co.deepple.feed.domain.QUserFeed.userFeed;
 
 import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.DateTimePath;
 import com.querydsl.core.types.dsl.EnumPath;
 import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 import kr.co.deepple.feed.application.port.out.AdminFeedQueryRepository;
@@ -41,10 +43,8 @@ public class AdminFeedQueryRepositoryImpl implements AdminFeedQueryRepository {
       userFeed.deletedAt.isNull(),
       statusEq(userFeed.status, status),
       authorMemberIdIn(authorMemberIds),
-      createdDateGoe != null ? userFeed.createdAt.goe(createdDateGoe.atStartOfDay()) : null,
-      createdDateLoe != null
-          ? userFeed.createdAt.lt(createdDateLoe.plusDays(1).atStartOfDay())
-          : null
+      createdAtGoe(userFeed.createdAt, createdDateGoe),
+      createdAtLoe(userFeed.createdAt, createdDateLoe)
     };
     List<UserFeed> feeds =
         queryFactory
@@ -60,9 +60,13 @@ public class AdminFeedQueryRepositoryImpl implements AdminFeedQueryRepository {
   }
 
   @Override
-  public Page<OfficialFeed> findOfficialFeeds(FeedStatus status, Pageable pageable) {
+  public Page<OfficialFeed> findOfficialFeeds(
+      FeedStatus status, LocalDate createdDateGoe, LocalDate createdDateLoe, Pageable pageable) {
     BooleanExpression[] conditions = {
-      officialFeed.deletedAt.isNull(), statusEq(officialFeed.status, status)
+      officialFeed.deletedAt.isNull(),
+      statusEq(officialFeed.status, status),
+      createdAtGoe(officialFeed.createdAt, createdDateGoe),
+      createdAtLoe(officialFeed.createdAt, createdDateLoe)
     };
     List<OfficialFeed> feeds =
         queryFactory
@@ -86,6 +90,15 @@ public class AdminFeedQueryRepositoryImpl implements AdminFeedQueryRepository {
         JPAExpressions.select(feedAuthor.id)
             .from(feedAuthor)
             .where(feedAuthor.memberId.in(memberIds)));
+  }
+
+  private BooleanExpression createdAtGoe(DateTimePath<LocalDateTime> path, LocalDate date) {
+    return date != null ? path.goe(date.atStartOfDay()) : null;
+  }
+
+  // 끝 날짜 하루 전체를 넣는다.
+  private BooleanExpression createdAtLoe(DateTimePath<LocalDateTime> path, LocalDate date) {
+    return date != null ? path.lt(date.plusDays(1).atStartOfDay()) : null;
   }
 
   private BooleanExpression statusEq(EnumPath<FeedStatus> path, FeedStatus status) {

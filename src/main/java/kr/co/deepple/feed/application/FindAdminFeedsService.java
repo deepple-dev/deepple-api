@@ -62,7 +62,11 @@ public class FindAdminFeedsService implements FindAdminFeedsUseCase {
   public Page<AdminOfficialFeedView> findOfficialFeeds(
       AdminOfficialFeedSearchCondition condition, Pageable pageable) {
     return adminFeedQueryRepository
-        .findOfficialFeeds(FeedStatus.from(condition.status()), pageable)
+        .findOfficialFeeds(
+            FeedStatus.from(condition.status()),
+            condition.createdDateGoe(),
+            condition.createdDateLoe(),
+            pageable)
         .map(adminFeedViewAssembler::toOfficialFeedView);
   }
 

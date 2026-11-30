@@ -18,5 +18,7 @@ public interface AdminFeedQueryRepository {
       LocalDate createdDateLoe,
       Pageable pageable);
 
-  Page<OfficialFeed> findOfficialFeeds(FeedStatus status, Pageable pageable);
+  /** 날짜는 등록일 기준이고 양 끝을 포함한다. */
+  Page<OfficialFeed> findOfficialFeeds(
+      FeedStatus status, LocalDate createdDateGoe, LocalDate createdDateLoe, Pageable pageable);
 }

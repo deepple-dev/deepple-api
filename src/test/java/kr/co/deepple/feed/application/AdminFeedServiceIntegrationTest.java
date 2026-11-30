@@ -199,12 +199,35 @@ class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
     // when
     Page<AdminOfficialFeedView> page =
         findAdminFeedsService.findOfficialFeeds(
-            new AdminOfficialFeedSearchCondition(null), FIRST_PAGE);
+            new AdminOfficialFeedSearchCondition(null, null, null), FIRST_PAGE);
 
     // then
     assertThat(page.getContent())
         .extracting(AdminOfficialFeedView::feedId)
         .containsExactly(publishedId, hiddenId);
+  }
+
+  @Test
+  @DisplayName("관리자 피드도 등록일 기간으로 찾으면 양 끝 날짜를 포함해 그 기간 피드만 나온다")
+  void findOfficialFeedsByCreatedDate() {
+    // given
+    long beforeId = saveOfficialFeedCreatedAt(LocalDateTime.of(2026, 11, 9, 23, 59, 59));
+    long firstDayId = saveOfficialFeedCreatedAt(LocalDateTime.of(2026, 11, 10, 0, 0));
+    long lastDayId = saveOfficialFeedCreatedAt(LocalDateTime.of(2026, 11, 12, 23, 59, 59));
+    long afterId = saveOfficialFeedCreatedAt(LocalDateTime.of(2026, 11, 13, 0, 0));
+
+    // when
+    Page<AdminOfficialFeedView> page =
+        findAdminFeedsService.findOfficialFeeds(
+            new AdminOfficialFeedSearchCondition(
+                null, LocalDate.of(2026, 11, 10), LocalDate.of(2026, 11, 12)),
+            FIRST_PAGE);
+
+    // then
+    assertThat(page.getContent())
+        .extracting(AdminOfficialFeedView::feedId)
+        .containsExactly(lastDayId, firstDayId)
+        .doesNotContain(beforeId, afterId);
   }
 
   @Test
@@ -718,6 +741,12 @@ class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
     return feedAuthorRepository
         .save(FeedAuthorFixture.builder().memberId(memberId).nickname(nickname).build())
         .getId();
+  }
+
+  private long saveOfficialFeedCreatedAt(LocalDateTime createdAt) {
+    long feedId = saveOfficialFeed(true);
+    jdbcTemplate.update("update feeds set created_at = ? where id = ?", createdAt, feedId);
+    return feedId;
   }
 
   private long saveTextFeedCreatedAt(LocalDateTime createdAt) {
