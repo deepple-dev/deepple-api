@@ -17,6 +17,8 @@ import kr.co.deepple.admin.application.port.in.CountMemberWarningsUseCase;
 import kr.co.deepple.admin.application.port.in.FindMemberSuspensionUseCase;
 import kr.co.deepple.admin.application.port.in.MemberSuspension;
 import kr.co.deepple.common.exception.DeeppleException;
+import kr.co.deepple.heart.application.port.in.FindMemberHeartBalanceUseCase;
+import kr.co.deepple.heart.application.port.in.MemberHeartBalanceSummary;
 import kr.co.deepple.interview.application.port.in.FindMemberInterviewAnswersUseCase;
 import kr.co.deepple.interview.application.port.in.MemberInterviewAnswerDetail;
 import kr.co.deepple.member.application.port.in.FindMemberPageUseCase;
@@ -63,6 +65,7 @@ class AdminMemberQueryServiceTest {
   @Mock private CountMemberWarningsUseCase countMemberWarningsUseCase;
   @Mock private FindMemberNotificationSettingUseCase findMemberNotificationSettingUseCase;
   @Mock private FindMemberSuspensionUseCase findMemberSuspensionUseCase;
+  @Mock private FindMemberHeartBalanceUseCase findMemberHeartBalanceUseCase;
 
   @InjectMocks private AdminMemberQueryService adminMemberQueryService;
 
@@ -176,6 +179,8 @@ class AdminMemberQueryServiceTest {
                   new MemberProfileImage("https://example.com/image2", 2, false)));
       given(findMemberNotificationSettingUseCase.findMemberNotificationSetting(MEMBER_ID))
           .willReturn(Optional.of(new MemberNotificationSetting(MEMBER_ID, true)));
+      given(findMemberHeartBalanceUseCase.findMemberHeartBalance(MEMBER_ID))
+          .willReturn(new MemberHeartBalanceSummary(10L, 5L, 15L));
 
       // when
       AdminMemberDetailView result = adminMemberQueryService.getMemberDetail(MEMBER_ID);
@@ -195,7 +200,7 @@ class AdminMemberQueryServiceTest {
                   member.yearOfBirth(),
                   member.height(),
                   member.phoneNumber()));
-      assertThat(result.heartBalanceInfo()).isEqualTo(new HeartBalanceView(0L, 0L, 0L));
+      assertThat(result.heartBalanceInfo()).isEqualTo(new HeartBalanceView(10L, 5L, 15L));
       assertThat(result.profileImageUrls())
           .containsExactly("https://example.com/image1", "https://example.com/image2");
       assertThat(result.profileInfo())
@@ -227,6 +232,8 @@ class AdminMemberQueryServiceTest {
       given(getMemberDetailUseCase.getMemberDetail(MEMBER_ID))
           .willReturn(
               MemberDetailFixture.builder().memberId(MEMBER_ID).deletedAt(deletedAt).build());
+      given(findMemberHeartBalanceUseCase.findMemberHeartBalance(MEMBER_ID))
+          .willReturn(new MemberHeartBalanceSummary(0L, 0L, 0L));
       given(findMemberNotificationSettingUseCase.findMemberNotificationSetting(MEMBER_ID))
           .willReturn(Optional.empty());
 
@@ -251,6 +258,8 @@ class AdminMemberQueryServiceTest {
       Instant expireAt = Instant.parse("2026-12-03T01:00:00Z");
       given(getMemberDetailUseCase.getMemberDetail(MEMBER_ID))
           .willReturn(MemberDetailFixture.builder().memberId(MEMBER_ID).build());
+      given(findMemberHeartBalanceUseCase.findMemberHeartBalance(MEMBER_ID))
+          .willReturn(new MemberHeartBalanceSummary(0L, 0L, 0L));
       given(findMemberSuspensionUseCase.findMemberSuspension(MEMBER_ID))
           .willReturn(Optional.of(new MemberSuspension("TEMPORARY", expireAt)));
 
@@ -269,6 +278,8 @@ class AdminMemberQueryServiceTest {
       // given
       given(getMemberDetailUseCase.getMemberDetail(MEMBER_ID))
           .willReturn(MemberDetailFixture.builder().memberId(MEMBER_ID).build());
+      given(findMemberHeartBalanceUseCase.findMemberHeartBalance(MEMBER_ID))
+          .willReturn(new MemberHeartBalanceSummary(0L, 0L, 0L));
       given(findMemberSuspensionUseCase.findMemberSuspension(MEMBER_ID))
           .willReturn(Optional.of(new MemberSuspension("PERMANENT", null)));
 
@@ -286,6 +297,8 @@ class AdminMemberQueryServiceTest {
       // given
       given(getMemberDetailUseCase.getMemberDetail(MEMBER_ID))
           .willReturn(MemberDetailFixture.builder().memberId(MEMBER_ID).build());
+      given(findMemberHeartBalanceUseCase.findMemberHeartBalance(MEMBER_ID))
+          .willReturn(new MemberHeartBalanceSummary(0L, 0L, 0L));
       given(findMemberNotificationSettingUseCase.findMemberNotificationSetting(MEMBER_ID))
           .willReturn(Optional.of(new MemberNotificationSetting(MEMBER_ID, false)));
 
@@ -312,7 +325,8 @@ class AdminMemberQueryServiceTest {
           countMemberWarningsUseCase,
           findMemberScreeningProfilesUseCase,
           findMemberNotificationSettingUseCase,
-          findMemberSuspensionUseCase);
+          findMemberSuspensionUseCase,
+          findMemberHeartBalanceUseCase);
     }
   }
 }
