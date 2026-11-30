@@ -323,6 +323,25 @@ class SecurityIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    @DisplayName("preflight 요청에서 Idempotency-Key 헤더를 허용한다.")
+    void allowIdempotencyKeyHeaderInPreflight() {
+      MvcTestResult result =
+          mockMvc
+              .options()
+              .uri("/admin/official-feeds")
+              .header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+              .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+              .header(
+                  HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS,
+                  "authorization,content-type,idempotency-key")
+              .exchange();
+
+      assertThat(result).hasStatusOk();
+      assertThat(result.getResponse().getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS))
+          .containsIgnoringCase("idempotency-key");
+    }
+
+    @Test
     @DisplayName("허용하지 않은 Origin의 요청은 403으로 거부한다.")
     void rejectRequestFromUnknownOrigin() {
       MvcTestResult result =

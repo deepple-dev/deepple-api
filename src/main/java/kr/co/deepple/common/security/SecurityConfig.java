@@ -30,6 +30,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
+  private static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
+
   private static final RequestMatcher[] PUBLIC_REQUESTS = {
     post("/member/login"),
     post("/member/code"),
@@ -107,7 +109,9 @@ public class SecurityConfig {
             HttpMethod.PUT.name(),
             HttpMethod.PATCH.name(),
             HttpMethod.DELETE.name()));
-    configuration.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
+    // 관리자 웹은 관리자 피드 등록처럼 재전송에 안전한 요청에 Idempotency-Key를 붙인다.
+    configuration.setAllowedHeaders(
+        List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, IDEMPOTENCY_KEY_HEADER));
     configuration.setExposedHeaders(List.of(HttpHeaders.AUTHORIZATION));
     configuration.setAllowCredentials(true);
     configuration.setMaxAge(Duration.ofHours(1));
