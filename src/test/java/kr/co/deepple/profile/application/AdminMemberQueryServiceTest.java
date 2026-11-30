@@ -102,8 +102,8 @@ class AdminMemberQueryServiceTest {
           .willReturn(
               new PageImpl<>(
                   List.of(
-                      new MemberPageItem(2L, "테스트유저2", "FEMALE", "DORMANT", joinedAt),
-                      new MemberPageItem(1L, "테스트유저1", "MALE", "ACTIVE", joinedAt)),
+                      new MemberPageItem(2L, "테스트유저2", "FEMALE", "GOLD", "DORMANT", joinedAt),
+                      new MemberPageItem(1L, "테스트유저1", "MALE", "SILVER", "ACTIVE", joinedAt)),
                   pageable,
                   5));
       given(countMemberWarningsUseCase.countMemberWarnings(List.of(2L, 1L)))
@@ -117,8 +117,8 @@ class AdminMemberQueryServiceTest {
       assertThat(result.getPageable()).isEqualTo(pageable);
       assertThat(result.getContent())
           .containsExactly(
-              new AdminMemberView(2L, "테스트유저2", "FEMALE", "DORMANT", joinedAt, 0),
-              new AdminMemberView(1L, "테스트유저1", "MALE", "ACTIVE", joinedAt, 2));
+              new AdminMemberView(2L, "테스트유저2", "FEMALE", "GOLD", "DORMANT", joinedAt, 0),
+              new AdminMemberView(1L, "테스트유저1", "MALE", "SILVER", "ACTIVE", joinedAt, 2));
     }
 
     @Test

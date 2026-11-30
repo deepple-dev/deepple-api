@@ -169,6 +169,7 @@ public class MemberQueryRepositoryImpl implements MemberQueryRepository {
                     member.id,
                     member.profile.nickname.value,
                     member.profile.gender.stringValue(),
+                    member.grade.stringValue(),
                     member.activityStatus.stringValue(),
                     member.createdAt))
             .from(member)

@@ -333,6 +333,7 @@ class MemberQueryRepositoryImplTest extends RepositoryTestSupport {
       assertThat(item.nickname()).isEqualTo(member.getProfile().getNickname().getValue());
       assertThat(item.activityStatus()).isEqualTo(member.getActivityStatus().name());
       assertThat(item.gender()).isEqualTo(member.getGender().name());
+      assertThat(item.grade()).isEqualTo(member.getGrade().name());
       assertThat(item.joinedAt()).isCloseTo(member.getCreatedAt(), within(1, ChronoUnit.MICROS));
     }
   }

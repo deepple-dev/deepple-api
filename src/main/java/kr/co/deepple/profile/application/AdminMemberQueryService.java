@@ -67,6 +67,7 @@ public class AdminMemberQueryService {
             member.memberId(),
             member.nickname(),
             member.gender(),
+            member.grade(),
             member.activityStatus(),
             member.joinedAt(),
             warningCounts.getOrDefault(member.memberId(), 0)));
