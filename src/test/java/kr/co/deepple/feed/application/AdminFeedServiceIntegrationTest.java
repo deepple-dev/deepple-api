@@ -3,6 +3,7 @@ package kr.co.deepple.feed.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -40,6 +41,8 @@ import kr.co.deepple.image.domain.Image;
 import kr.co.deepple.image.domain.ImageErrorCode;
 import kr.co.deepple.image.domain.ImageStatus;
 import kr.co.deepple.image.fixture.ImageFixture;
+import kr.co.deepple.member.application.port.out.MemberRepository;
+import kr.co.deepple.member.fixture.MemberFixture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -84,6 +87,8 @@ class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
 
   @Autowired private JdbcTemplate jdbcTemplate;
 
+  @Autowired private MemberRepository memberRepository;
+
   private FeedAuthor official;
   private FeedAuthor member;
 
@@ -106,7 +111,8 @@ class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
 
     // when
     Page<AdminUserFeedView> page =
-        findAdminFeedsService.findUserFeeds(new AdminUserFeedSearchCondition(null), FIRST_PAGE);
+        findAdminFeedsService.findUserFeeds(
+            new AdminUserFeedSearchCondition(null, null, null, null), FIRST_PAGE);
 
     // then
     assertThat(page.getContent())
@@ -125,11 +131,59 @@ class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
     // when
     Page<AdminUserFeedView> page =
         findAdminFeedsService.findUserFeeds(
-            new AdminUserFeedSearchCondition("PENDING"), FIRST_PAGE);
+            new AdminUserFeedSearchCondition("PENDING", null, null, null), FIRST_PAGE);
 
     // then
     assertThat(page.getTotalElements()).isEqualTo(1L);
     assertThat(page.getContent()).extracting(AdminUserFeedView::feedId).containsExactly(pendingId);
+  }
+
+  @Test
+  @DisplayName("닉네임 일부로 찾으면 그 회원이 쓴 피드만 나오고, 맞는 회원이 없으면 빈 목록이다")
+  void findUserFeedsByNickname() {
+    // given
+    long gingerId = saveAuthorOfMember("진저쿠키");
+    long otherId = saveAuthorOfMember("레몬");
+    long gingerFeedId =
+        feedRepository.save(TextFeedFixture.builder().authorId(gingerId).build()).getId();
+    feedRepository.save(TextFeedFixture.builder().authorId(otherId).build());
+
+    // when
+    Page<AdminUserFeedView> found =
+        findAdminFeedsService.findUserFeeds(
+            new AdminUserFeedSearchCondition(null, "진저", null, null), FIRST_PAGE);
+    Page<AdminUserFeedView> notFound =
+        findAdminFeedsService.findUserFeeds(
+            new AdminUserFeedSearchCondition(null, "없는닉네임", null, null), FIRST_PAGE);
+
+    // then
+    assertThat(found.getContent())
+        .extracting(AdminUserFeedView::feedId)
+        .containsExactly(gingerFeedId);
+    assertThat(notFound.getTotalElements()).isZero();
+  }
+
+  @Test
+  @DisplayName("등록일 기간으로 찾으면 양 끝 날짜를 포함해 그 기간에 쓴 피드만 나온다")
+  void findUserFeedsByCreatedDate() {
+    // given
+    long beforeId = saveTextFeedCreatedAt(LocalDateTime.of(2026, 11, 9, 23, 59, 59));
+    long firstDayId = saveTextFeedCreatedAt(LocalDateTime.of(2026, 11, 10, 0, 0));
+    long lastDayId = saveTextFeedCreatedAt(LocalDateTime.of(2026, 11, 12, 23, 59, 59));
+    long afterId = saveTextFeedCreatedAt(LocalDateTime.of(2026, 11, 13, 0, 0));
+
+    // when
+    Page<AdminUserFeedView> page =
+        findAdminFeedsService.findUserFeeds(
+            new AdminUserFeedSearchCondition(
+                null, null, LocalDate.of(2026, 11, 10), LocalDate.of(2026, 11, 12)),
+            FIRST_PAGE);
+
+    // then
+    assertThat(page.getContent())
+        .extracting(AdminUserFeedView::feedId)
+        .containsExactly(lastDayId, firstDayId)
+        .doesNotContain(beforeId, afterId);
   }
 
   @Test
@@ -158,7 +212,7 @@ class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
   void rejectInvalidCondition() {
     assertThatThrownBy(() ->
             findAdminFeedsService.findUserFeeds(
-                new AdminUserFeedSearchCondition("WAITING"), FIRST_PAGE))
+                new AdminUserFeedSearchCondition("WAITING", null, null, null), FIRST_PAGE))
         .isInstanceOf(DeeppleException.class)
         .extracting("errorCode")
         .isEqualTo(FeedErrorCode.INVALID_FEED_STATUS);
@@ -655,6 +709,22 @@ class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
 
   private static AdminFeedCreateRequest createRequest(long imageId) {
     return new AdminFeedCreateRequest("공지", "내용", List.of(imageId), null, true, false);
+  }
+
+  // 회원을 저장하고 그 회원의 피드 작성자를 만들어 작성자 ID를 돌려준다.
+  private long saveAuthorOfMember(String nickname) {
+    long memberId =
+        memberRepository.save(MemberFixture.builder().nickname(nickname).build()).getId();
+    return feedAuthorRepository
+        .save(FeedAuthorFixture.builder().memberId(memberId).nickname(nickname).build())
+        .getId();
+  }
+
+  private long saveTextFeedCreatedAt(LocalDateTime createdAt) {
+    long feedId =
+        feedRepository.save(TextFeedFixture.builder().authorId(member.getId()).build()).getId();
+    jdbcTemplate.update("update feeds set created_at = ? where id = ?", createdAt, feedId);
+    return feedId;
   }
 
   private long countFeedImageRows(long feedId) {
