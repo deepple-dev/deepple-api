@@ -5,13 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import kr.co.deepple.admin.application.port.in.CountMemberWarningsUseCase;
+import kr.co.deepple.admin.application.port.in.FindMemberSuspensionUseCase;
+import kr.co.deepple.admin.application.port.in.MemberSuspension;
 import kr.co.deepple.common.exception.DeeppleException;
 import kr.co.deepple.interview.application.port.in.FindMemberInterviewAnswersUseCase;
 import kr.co.deepple.interview.application.port.in.MemberInterviewAnswerDetail;
@@ -58,6 +62,7 @@ class AdminMemberQueryServiceTest {
   @Mock private FindMemberInterviewAnswersUseCase findMemberInterviewAnswersUseCase;
   @Mock private CountMemberWarningsUseCase countMemberWarningsUseCase;
   @Mock private FindMemberNotificationSettingUseCase findMemberNotificationSettingUseCase;
+  @Mock private FindMemberSuspensionUseCase findMemberSuspensionUseCase;
 
   @InjectMocks private AdminMemberQueryService adminMemberQueryService;
 
@@ -178,7 +183,8 @@ class AdminMemberQueryServiceTest {
       // then
       assertThat(result.settingInfo())
           .isEqualTo(new AdminMemberSettingInfo("DIAMOND", true, "ACTIVE", true, true));
-      assertThat(result.statusInfo()).isEqualTo(new AdminMemberStatusInfo("KAKAO", true, 2, true));
+      assertThat(result.statusInfo())
+          .isEqualTo(new AdminMemberStatusInfo("KAKAO", true, 2, true, null, null));
       assertThat(result.basicInfo())
           .isEqualTo(
               new BasicInfo(
@@ -234,6 +240,44 @@ class AdminMemberQueryServiceTest {
       assertThat(result.profileImageUrls()).isEmpty();
       assertThat(result.interviewInfos()).isEmpty();
       assertThat(result.deletedAt()).isEqualTo(deletedAt);
+      assertThat(result.statusInfo().suspensionStatus()).isNull();
+      assertThat(result.statusInfo().suspensionExpireAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("일시 정지된 회원은 정지 상태와 풀리는 시각을 돌려준다.")
+    void getMemberDetailWithTemporarySuspension() {
+      // given
+      Instant expireAt = Instant.parse("2026-12-03T01:00:00Z");
+      given(getMemberDetailUseCase.getMemberDetail(MEMBER_ID))
+          .willReturn(MemberDetailFixture.builder().memberId(MEMBER_ID).build());
+      given(findMemberSuspensionUseCase.findMemberSuspension(MEMBER_ID))
+          .willReturn(Optional.of(new MemberSuspension("TEMPORARY", expireAt)));
+
+      // when
+      AdminMemberDetailView result = adminMemberQueryService.getMemberDetail(MEMBER_ID);
+
+      // then
+      assertThat(result.statusInfo().suspensionStatus()).isEqualTo("TEMPORARY");
+      assertThat(result.statusInfo().suspensionExpireAt())
+          .isEqualTo(LocalDateTime.ofInstant(expireAt, ZoneId.systemDefault()));
+    }
+
+    @Test
+    @DisplayName("영구 정지된 회원은 정지 상태만 돌려주고 풀리는 시각은 null이다.")
+    void getMemberDetailWithPermanentSuspension() {
+      // given
+      given(getMemberDetailUseCase.getMemberDetail(MEMBER_ID))
+          .willReturn(MemberDetailFixture.builder().memberId(MEMBER_ID).build());
+      given(findMemberSuspensionUseCase.findMemberSuspension(MEMBER_ID))
+          .willReturn(Optional.of(new MemberSuspension("PERMANENT", null)));
+
+      // when
+      AdminMemberDetailView result = adminMemberQueryService.getMemberDetail(MEMBER_ID);
+
+      // then
+      assertThat(result.statusInfo().suspensionStatus()).isEqualTo("PERMANENT");
+      assertThat(result.statusInfo().suspensionExpireAt()).isNull();
     }
 
     @Test
