@@ -261,6 +261,7 @@ CREATE TABLE `feeds` (
   `deleted_at` datetime(6) DEFAULT NULL,
   `created_at` datetime(6) NOT NULL,
   `updated_at` datetime(6) DEFAULT NULL,
+  `target_gender` varchar(50) NOT NULL DEFAULT 'ALL',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_feeds_author_id_idempotency_key` (`author_id`,`idempotency_key`),
   KEY `idx_feeds_author_id_id` (`author_id`,`id`),
@@ -351,7 +352,7 @@ CREATE TABLE `interview_answers` (
   `member_id` bigint DEFAULT NULL,
   `question_id` bigint DEFAULT NULL,
   `updated_at` datetime(6) DEFAULT NULL,
-  `content` varchar(255) DEFAULT NULL,
+  `content` varchar(1000) DEFAULT NULL,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
@@ -362,6 +363,7 @@ CREATE TABLE `interview_questions` (
   `updated_at` datetime(6) DEFAULT NULL,
   `content` varchar(255) DEFAULT NULL,
   `category` varchar(50) DEFAULT NULL,
+  `description` varchar(100) DEFAULT NULL,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
@@ -389,6 +391,8 @@ CREATE TABLE `matches` (
   `requester_contact_type` varchar(50) DEFAULT NULL,
   `responder_contact_type` varchar(50) DEFAULT NULL,
   `status` varchar(50) DEFAULT NULL,
+  `responded_at` datetime(6) DEFAULT NULL,
+  `expired_at` datetime(6) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_matches_active_member_pair` (((case when (`status` not in (_utf8mb4'EXPIRED',_utf8mb4'REJECT_CHECKED')) then least(`requester_id`,`responder_id`) end)),((case when (`status` not in (_utf8mb4'EXPIRED',_utf8mb4'REJECT_CHECKED')) then greatest(`requester_id`,`responder_id`) end))),
   KEY `idx_responder_id` (`responder_id`),
@@ -470,6 +474,27 @@ CREATE TABLE `member_notification_preferences` (
   `notification_type` varchar(50) NOT NULL,
   PRIMARY KEY (`member_id`,`notification_type`),
   KEY `idx_member_notification_preferences_member_id` (`member_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE `member_terms_agreements` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `member_id` bigint NOT NULL,
+  `type` varchar(50) NOT NULL,
+  `version` varchar(50) NOT NULL,
+  `agreed` bit(1) NOT NULL,
+  `agreed_at` datetime(6) DEFAULT NULL,
+  `created_at` datetime(6) NOT NULL,
+  `updated_at` datetime(6) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_member_terms_agreements_member_id_type` (`member_id`,`type`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE `member_withdrawals` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `reason` varchar(50) NOT NULL,
+  `created_at` datetime(6) NOT NULL,
+  `updated_at` datetime(6) DEFAULT NULL,
+  PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `members` (
@@ -623,7 +648,7 @@ CREATE TABLE `reports` (
   `reporter_id` bigint DEFAULT NULL,
   `updated_at` datetime(6) DEFAULT NULL,
   `version` bigint DEFAULT NULL,
-  `content` varchar(255) DEFAULT NULL,
+  `content` varchar(1000) DEFAULT NULL,
   `reason` varchar(50) DEFAULT NULL,
   `result` varchar(50) DEFAULT NULL,
   `target_type` varchar(50) NOT NULL,
