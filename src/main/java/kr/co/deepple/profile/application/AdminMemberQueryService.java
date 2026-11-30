@@ -7,6 +7,8 @@ import java.util.Map;
 import kr.co.deepple.admin.application.port.in.CountMemberWarningsUseCase;
 import kr.co.deepple.admin.application.port.in.FindMemberSuspensionUseCase;
 import kr.co.deepple.admin.application.port.in.MemberSuspension;
+import kr.co.deepple.heart.application.port.in.FindMemberHeartBalanceUseCase;
+import kr.co.deepple.heart.application.port.in.MemberHeartBalanceSummary;
 import kr.co.deepple.interview.application.port.in.FindMemberInterviewAnswersUseCase;
 import kr.co.deepple.member.application.port.in.FindMemberPageUseCase;
 import kr.co.deepple.member.application.port.in.FindMemberScreeningProfilesUseCase;
@@ -42,6 +44,7 @@ public class AdminMemberQueryService {
   private final CountMemberWarningsUseCase countMemberWarningsUseCase;
   private final FindMemberNotificationSettingUseCase findMemberNotificationSettingUseCase;
   private final FindMemberSuspensionUseCase findMemberSuspensionUseCase;
+  private final FindMemberHeartBalanceUseCase findMemberHeartBalanceUseCase;
 
   public Page<AdminMemberView> findMembers(
       AdminMemberSearchCondition condition, Pageable pageable) {
@@ -89,6 +92,8 @@ public class AdminMemberQueryService {
             .orElse(false);
     MemberSuspension suspension =
         findMemberSuspensionUseCase.findMemberSuspension(memberId).orElse(null);
+    MemberHeartBalanceSummary heartBalance =
+        findMemberHeartBalanceUseCase.findMemberHeartBalance(memberId);
 
     return new AdminMemberDetailView(
         new AdminMemberSettingInfo(
@@ -107,7 +112,10 @@ public class AdminMemberQueryService {
                 ? null
                 : LocalDateTime.ofInstant(suspension.expireAt(), ZoneId.systemDefault())),
         MemberProfileMapper.toBasicInfo(member),
-        new HeartBalanceView(0L, 0L, 0L),
+        new HeartBalanceView(
+            heartBalance.purchaseHeartBalance(),
+            heartBalance.missionHeartBalance(),
+            heartBalance.totalHeartBalance()),
         profileImageUrls,
         MemberProfileMapper.toProfileInfo(member),
         interviewInfos,
