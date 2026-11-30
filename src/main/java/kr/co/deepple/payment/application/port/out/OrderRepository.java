@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 public interface OrderRepository extends JpaRepository<Order, Long> {
+  boolean existsByMemberId(long memberId);
+
   Optional<Order> findByTransactionIdAndPaymentMethod(
       String transactionId, PaymentMethod paymentMethod);
 

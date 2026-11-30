@@ -50,11 +50,13 @@ INSERT INTO `dating_exam_answer` (`created_at`, `id`, `question_id`, `updated_at
 INSERT INTO `dating_exam_answer` (`created_at`, `id`, `question_id`, `updated_at`, `content`, `personality_type`) VALUES (utc_timestamp(6),35,9,utc_timestamp(6),'세상 끝까지 내 편이 되어줄 운명적 동행','DEVOTED_ROMANTIC');
 INSERT INTO `dating_exam_answer` (`created_at`, `id`, `question_id`, `updated_at`, `content`, `personality_type`) VALUES (utc_timestamp(6),36,9,utc_timestamp(6),'나의 삶을 풍요롭게 해줄 선택지 중 하나','DECISIVE_INDEPENDENT');
 
-INSERT INTO `heart_purchase_options` (`amount`, `created_at`, `deleted_at`, `id`, `price`, `updated_at`, `name`, `product_id`) VALUES (45,utc_timestamp(6),NULL,1,9900,utc_timestamp(6),'45하트','APP_ITEM_HEART_45');
-INSERT INTO `heart_purchase_options` (`amount`, `created_at`, `deleted_at`, `id`, `price`, `updated_at`, `name`, `product_id`) VALUES (90,utc_timestamp(6),NULL,2,15000,utc_timestamp(6),'90하트','APP_ITEM_HEART_90');
-INSERT INTO `heart_purchase_options` (`amount`, `created_at`, `deleted_at`, `id`, `price`, `updated_at`, `name`, `product_id`) VALUES (110,utc_timestamp(6),NULL,3,22000,utc_timestamp(6),'110하트','APP_ITEM_HEART_110');
-INSERT INTO `heart_purchase_options` (`amount`, `created_at`, `deleted_at`, `id`, `price`, `updated_at`, `name`, `product_id`) VALUES (350,utc_timestamp(6),NULL,4,59000,utc_timestamp(6),'350하트','APP_ITEM_HEART_350');
-INSERT INTO `heart_purchase_options` (`amount`, `created_at`, `deleted_at`, `id`, `price`, `updated_at`, `name`, `product_id`) VALUES (550,utc_timestamp(6),NULL,5,88000,utc_timestamp(6),'550하트','APP_ITEM_HEART_550');
+INSERT INTO `heart_purchase_options` (`amount`, `created_at`, `deleted_at`, `id`, `price`, `updated_at`, `name`, `product_id`) VALUES (10,utc_timestamp(6),NULL,1,2500,utc_timestamp(6),'10하트','APP_ITEM_HEART_10');
+INSERT INTO `heart_purchase_options` (`amount`, `created_at`, `deleted_at`, `id`, `price`, `updated_at`, `name`, `product_id`) VALUES (30,utc_timestamp(6),NULL,2,6900,utc_timestamp(6),'30하트','APP_ITEM_HEART_30');
+INSERT INTO `heart_purchase_options` (`amount`, `created_at`, `deleted_at`, `id`, `price`, `updated_at`, `name`, `product_id`) VALUES (60,utc_timestamp(6),NULL,3,12500,utc_timestamp(6),'60하트','APP_ITEM_HEART_60');
+INSERT INTO `heart_purchase_options` (`amount`, `created_at`, `deleted_at`, `id`, `price`, `updated_at`, `name`, `product_id`) VALUES (120,utc_timestamp(6),NULL,4,22900,utc_timestamp(6),'120하트','APP_ITEM_HEART_120');
+INSERT INTO `heart_purchase_options` (`amount`, `created_at`, `deleted_at`, `id`, `price`, `updated_at`, `name`, `product_id`) VALUES (250,utc_timestamp(6),NULL,5,42900,utc_timestamp(6),'250하트','APP_ITEM_HEART_250');
+INSERT INTO `heart_purchase_options` (`amount`, `created_at`, `deleted_at`, `id`, `price`, `updated_at`, `name`, `product_id`) VALUES (500,utc_timestamp(6),NULL,6,79000,utc_timestamp(6),'500하트','APP_ITEM_HEART_500');
+INSERT INTO `heart_purchase_options` (`amount`, `created_at`, `deleted_at`, `id`, `price`, `updated_at`, `name`, `product_id`) VALUES (30,utc_timestamp(6),NULL,7,2900,utc_timestamp(6),'첫 구매 특가 30하트','APP_ITEM_HEART_30_FIRST');
 
 INSERT INTO `heart_usage_policies` (`created_at`, `id`, `price`, `updated_at`, `gender`, `transaction_type`) VALUES (utc_timestamp(6),1,10,utc_timestamp(6),'MALE','INTRODUCTION');
 INSERT INTO `heart_usage_policies` (`created_at`, `id`, `price`, `updated_at`, `gender`, `transaction_type`) VALUES (utc_timestamp(6),2,4,utc_timestamp(6),'FEMALE','INTRODUCTION');

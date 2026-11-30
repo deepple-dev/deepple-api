@@ -8,7 +8,9 @@ import kr.co.deepple.common.security.CurrentMemberId;
 import kr.co.deepple.payment.application.AppStoreNotificationService;
 import kr.co.deepple.payment.application.AppStorePaymentService;
 import kr.co.deepple.payment.application.GooglePlayPaymentService;
+import kr.co.deepple.payment.application.OrderService;
 import kr.co.deepple.payment.application.dto.AppleNotificationRequest;
+import kr.co.deepple.payment.application.dto.FirstPurchaseResponse;
 import kr.co.deepple.payment.application.dto.GooglePlayVerifyReceiptRequest;
 import kr.co.deepple.payment.application.dto.VerifyReceiptRequest;
 import kr.co.deepple.payment.application.dto.VerifyReceiptResponse;
@@ -16,6 +18,7 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -31,6 +34,14 @@ public class PaymentController {
   private final AppStorePaymentService appStorePaymentService;
   private final AppStoreNotificationService appStoreNotificationService;
   private final GooglePlayPaymentService googlePlayPaymentService;
+  private final OrderService orderService;
+
+  @Operation(summary = "첫 구매 특가를 살 수 있는지 조회", description = "결제한 적이 없는 회원만 첫 구매 특가 상품을 살 수 있습니다.")
+  @GetMapping("/first-purchase")
+  public ResponseEntity<FirstPurchaseResponse> getFirstPurchase(@CurrentMemberId long memberId) {
+    return ResponseEntity.ok(
+        new FirstPurchaseResponse(orderService.isFirstPurchaseAvailable(memberId)));
+  }
 
   @Operation(summary = "앱스토어 결제 영수증 인증")
   @PostMapping("/app-store/verify-receipt")
