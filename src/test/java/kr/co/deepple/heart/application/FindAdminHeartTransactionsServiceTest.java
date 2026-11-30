@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import kr.co.deepple.heart.application.dto.AdminHeartTransactionSearchCondition;
 import kr.co.deepple.heart.application.dto.AdminHeartTransactionView;
 import kr.co.deepple.heart.application.port.out.AdminHeartTransactionQueryRepository;
 import kr.co.deepple.member.application.port.in.FindMemberIdsUseCase;
+import kr.co.deepple.member.application.port.in.FindMemberSummaryUseCase;
+import kr.co.deepple.member.application.port.in.MemberSummary;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,6 +34,8 @@ class FindAdminHeartTransactionsServiceTest {
 
   @Mock private FindMemberIdsUseCase findMemberIdsUseCase;
 
+  @Mock private FindMemberSummaryUseCase findMemberSummaryUseCase;
+
   @InjectMocks private FindAdminHeartTransactionsService findAdminHeartTransactionsService;
 
   @Test
@@ -43,7 +49,7 @@ class FindAdminHeartTransactionsServiceTest {
         .thenReturn(page);
 
     assertThat(findAdminHeartTransactionsService.findAdminHeartTransactions(condition, PAGEABLE))
-        .isSameAs(page);
+        .isEqualTo(page);
   }
 
   @Test
@@ -55,7 +61,7 @@ class FindAdminHeartTransactionsServiceTest {
     when(adminHeartTransactionQueryRepository.findPage(condition, null, PAGEABLE)).thenReturn(page);
 
     assertThat(findAdminHeartTransactionsService.findAdminHeartTransactions(condition, PAGEABLE))
-        .isSameAs(page);
+        .isEqualTo(page);
     verifyNoInteractions(findMemberIdsUseCase);
   }
 
@@ -70,6 +76,34 @@ class FindAdminHeartTransactionsServiceTest {
         .thenReturn(page);
 
     assertThat(findAdminHeartTransactionsService.findAdminHeartTransactions(condition, PAGEABLE))
-        .isSameAs(page);
+        .isEqualTo(page);
+  }
+
+  @Test
+  @DisplayName("내역마다 회원 닉네임을 채우고, 닉네임을 찾지 못한 회원은 null로 둔다.")
+  void fillNicknameOfEachTransaction() {
+    AdminHeartTransactionSearchCondition condition =
+        new AdminHeartTransactionSearchCondition(null, null, null, null);
+    LocalDateTime createdAt = LocalDateTime.of(2026, 11, 30, 12, 0);
+    AdminHeartTransactionView first =
+        new AdminHeartTransactionView(1L, 10L, null, createdAt, "MISSION", "미션", 30L, 30L);
+    AdminHeartTransactionView second =
+        new AdminHeartTransactionView(2L, 20L, null, createdAt, "MESSAGE", "메시지", -10L, 20L);
+    when(adminHeartTransactionQueryRepository.findPage(condition, null, PAGEABLE))
+        .thenReturn(new PageImpl<>(List.of(first, second), PAGEABLE, 2));
+    when(findMemberSummaryUseCase.findMemberSummaries(Set.of(10L, 20L)))
+        .thenReturn(
+            Map.of(
+                10L,
+                new MemberSummary(
+                    10L, "딥플", "FEMALE", 30, null, null, "SILVER", "ACTIVE", false, false)));
+
+    Page<AdminHeartTransactionView> result =
+        findAdminHeartTransactionsService.findAdminHeartTransactions(condition, PAGEABLE);
+
+    assertThat(result.getContent())
+        .extracting(AdminHeartTransactionView::nickname)
+        .containsExactly("딥플", null);
+    assertThat(result.getTotalElements()).isEqualTo(2L);
   }
 }

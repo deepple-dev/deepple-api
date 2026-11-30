@@ -1,6 +1,7 @@
 package kr.co.deepple.auth.application;
 
 import kr.co.deepple.auth.application.dto.AdminLoginResponse;
+import kr.co.deepple.auth.application.dto.AdminMeResponse;
 import kr.co.deepple.auth.application.dto.AdminSignupRequest;
 import kr.co.deepple.auth.application.dto.AdminSignupResponse;
 import kr.co.deepple.auth.domain.Admin;
@@ -29,6 +30,14 @@ public class AdminAuthMapper {
         admin.getEmail().getAddress(),
         admin.getName().getValue(),
         admin.getPhoneNumber().getValue());
+  }
+
+  public static AdminMeResponse toMeResponse(Admin admin) {
+    return new AdminMeResponse(
+        admin.getId(),
+        admin.getEmail().getAddress(),
+        admin.getName().getValue(),
+        admin.getRole() == null ? null : admin.getRole().name());
   }
 
   public static AdminLoginResponse toLoginResponse(String accessToken, String refreshToken) {

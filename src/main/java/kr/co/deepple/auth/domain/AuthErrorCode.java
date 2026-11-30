@@ -13,6 +13,7 @@ public enum AuthErrorCode implements ErrorCode {
   INVALID_CREDENTIALS(ErrorType.UNAUTHENTICATED, "이메일 또는 비밀번호가 일치하지 않습니다."),
   ADMIN_NOT_APPROVED(ErrorType.PERMISSION_DENIED, "승인 대기 중인 관리자입니다."),
   ADMIN_EMAIL_ALREADY_EXISTS(ErrorType.ALREADY_EXISTS, "이미 사용 중인 이메일입니다."),
+  ADMIN_NOT_FOUND(ErrorType.NOT_FOUND, "관리자를 찾을 수 없습니다."),
   PENDING_ADMIN_NOT_FOUND(ErrorType.NOT_FOUND, "승인 대기 중인 관리자를 찾을 수 없습니다."),
   ADMIN_NOT_PENDING(ErrorType.FAILED_PRECONDITION, "승인 대기 중인 관리자만 승인할 수 있습니다."),
   INVALID_ADMIN_ROLE(ErrorType.INVALID_ARGUMENT, "유효하지 않은 관리자 역할입니다."),
