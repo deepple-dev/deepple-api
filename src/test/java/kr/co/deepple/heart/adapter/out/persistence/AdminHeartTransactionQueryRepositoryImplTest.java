@@ -92,6 +92,8 @@ class AdminHeartTransactionQueryRepositoryImplTest extends RepositoryTestSupport
     assertThat(adminHeartTransactionViews).hasSize(1);
     AdminHeartTransactionView adminHeartTransactionView = adminHeartTransactionViews.get(0);
     assertThat(adminHeartTransactionView.id()).isEqualTo(heartTransaction1.getId());
+    assertThat(adminHeartTransactionView.memberId()).isEqualTo(member1.getId());
+    assertThat(adminHeartTransactionView.nickname()).isNull();
   }
 
   @Test

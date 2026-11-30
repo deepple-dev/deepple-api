@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.Optional;
 import kr.co.deepple.auth.application.dto.AdminLoginRequest;
 import kr.co.deepple.auth.application.dto.AdminLoginResponse;
+import kr.co.deepple.auth.application.dto.AdminMeResponse;
 import kr.co.deepple.auth.application.dto.AdminSignupRequest;
 import kr.co.deepple.auth.application.dto.AdminSignupResponse;
 import kr.co.deepple.auth.application.port.out.AdminRepository;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
 @ExtendWith(MockitoExtension.class)
 class AdminAuthServiceTest {
@@ -65,7 +67,7 @@ class AdminAuthServiceTest {
 
       when(adminRepository.findByEmail(Email.from(email))).thenReturn(Optional.empty());
       when(passwordHasher.hash(rawPassword)).thenReturn("hashed-password123^^");
-      when(adminRepository.save(any(Admin.class)))
+      when(adminRepository.saveAndFlush(any(Admin.class)))
           .thenAnswer(invocation -> {
             Admin admin = invocation.getArgument(0, Admin.class);
             setField(admin, "id", 1L);
@@ -82,7 +84,26 @@ class AdminAuthServiceTest {
 
       verify(adminRepository).findByEmail(Email.from(email));
       verify(passwordHasher).hash(rawPassword);
-      verify(adminRepository).save(any(Admin.class));
+      verify(adminRepository).saveAndFlush(any(Admin.class));
+    }
+
+    @Test
+    @DisplayName("같은 이메일로 동시에 가입해 유니크 제약에 걸리면 ADMIN_EMAIL_ALREADY_EXISTS 예외가 발생합니다.")
+    void throwAdminEmailAlreadyExistsWhenUniqueConstraintViolated() {
+      // given
+      String email = "race@example.com";
+      AdminSignupRequest request =
+          new AdminSignupRequest(email, "password123^^", "홍길동", "01012345678");
+
+      when(adminRepository.findByEmail(Email.from(email))).thenReturn(Optional.empty());
+      when(passwordHasher.hash(anyString())).thenReturn(HASHED_PASSWORD);
+      when(adminRepository.saveAndFlush(any(Admin.class)))
+          .thenThrow(new DataIntegrityViolationException("Duplicate entry"));
+
+      // when & then
+      assertThatThrownBy(() -> adminAuthService.signup(request))
+          .isInstanceOf(DeeppleException.class)
+          .hasFieldOrPropertyWithValue("errorCode", AuthErrorCode.ADMIN_EMAIL_ALREADY_EXISTS);
     }
 
     @Test
@@ -101,7 +122,7 @@ class AdminAuthServiceTest {
           .isInstanceOf(DeeppleException.class)
           .hasFieldOrPropertyWithValue("errorCode", AuthErrorCode.ADMIN_EMAIL_ALREADY_EXISTS);
 
-      verify(adminRepository, never()).save(any(Admin.class));
+      verify(adminRepository, never()).saveAndFlush(any(Admin.class));
       verify(passwordHasher, never()).hash(anyString());
     }
 
@@ -123,7 +144,7 @@ class AdminAuthServiceTest {
 
       verify(adminRepository).findByEmail(Email.from(email));
       verify(passwordHasher, never()).hash(anyString());
-      verify(adminRepository, never()).save(any(Admin.class));
+      verify(adminRepository, never()).saveAndFlush(any(Admin.class));
     }
   }
 
@@ -282,6 +303,38 @@ class AdminAuthServiceTest {
           .isInstanceOf(DeeppleException.class)
           .hasFieldOrPropertyWithValue("errorCode", AuthErrorCode.INVALID_REFRESH_TOKEN);
       verify(adminRepository, never()).findById(any());
+    }
+  }
+
+  @Nested
+  @DisplayName("내 정보 조회")
+  class GetMe {
+
+    @Test
+    @DisplayName("관리자 번호로 이름·이메일·권한을 돌려준다.")
+    void returnMe() {
+      // given
+      Admin admin = AdminFixture.builder().build();
+      setField(admin, "id", 7L);
+      when(adminRepository.findById(7L)).thenReturn(Optional.of(admin));
+
+      // when
+      AdminMeResponse me = adminAuthService.getMe(7L);
+
+      // then
+      assertThat(me.adminId()).isEqualTo(7L);
+      assertThat(me.name()).isEqualTo(admin.getName().getValue());
+      assertThat(me.role()).isEqualTo("ADMIN");
+    }
+
+    @Test
+    @DisplayName("없는 관리자면 ADMIN_NOT_FOUND 예외가 발생한다.")
+    void throwWhenNotFound() {
+      when(adminRepository.findById(7L)).thenReturn(Optional.empty());
+
+      assertThatThrownBy(() -> adminAuthService.getMe(7L))
+          .isInstanceOf(DeeppleException.class)
+          .hasFieldOrPropertyWithValue("errorCode", AuthErrorCode.ADMIN_NOT_FOUND);
     }
   }
 }

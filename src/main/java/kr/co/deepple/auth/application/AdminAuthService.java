@@ -3,6 +3,7 @@ package kr.co.deepple.auth.application;
 import java.time.Instant;
 import kr.co.deepple.auth.application.dto.AdminLoginRequest;
 import kr.co.deepple.auth.application.dto.AdminLoginResponse;
+import kr.co.deepple.auth.application.dto.AdminMeResponse;
 import kr.co.deepple.auth.application.dto.AdminSignupRequest;
 import kr.co.deepple.auth.application.dto.AdminSignupResponse;
 import kr.co.deepple.auth.application.port.out.AdminRepository;
@@ -17,6 +18,7 @@ import kr.co.deepple.common.enums.Role;
 import kr.co.deepple.common.exception.DeeppleException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -90,7 +92,25 @@ public class AdminAuthService {
   private Admin createAdmin(AdminSignupRequest request) {
     Password password = Password.fromRaw(request.password(), passwordHasher);
     Admin newAdmin = AdminAuthMapper.toAdmin(request, password);
-    return adminRepository.save(newAdmin);
+    try {
+      // 같은 이메일로 동시에 가입하면 위의 중복 확인을 둘 다 통과할 수 있어, 유니크 제약 위반도 중복으로 알린다.
+      return adminRepository.saveAndFlush(newAdmin);
+    } catch (DataIntegrityViolationException e) {
+      throw new DeeppleException(
+          AuthErrorCode.ADMIN_EMAIL_ALREADY_EXISTS,
+          AuthErrorCode.ADMIN_EMAIL_ALREADY_EXISTS.getMessage(),
+          e);
+    }
+  }
+
+  @Transactional(readOnly = true)
+  public AdminMeResponse getMe(long adminId) {
+    return adminRepository
+        .findById(adminId)
+        .filter(admin -> !admin.isDeleted())
+        .map(AdminAuthMapper::toMeResponse)
+        .orElseThrow(
+            () -> new DeeppleException(AuthErrorCode.ADMIN_NOT_FOUND, "adminId=" + adminId));
   }
 
   private Admin findAdminByEmail(String email) {

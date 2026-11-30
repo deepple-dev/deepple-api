@@ -36,7 +36,7 @@ class FindMemberPageServiceTest {
     Pageable pageable = PageRequest.of(0, 10);
     Page<MemberPageItem> page =
         new PageImpl<>(
-            List.of(new MemberPageItem(1L, "닉네임", "MALE", "ACTIVE", LocalDateTime.MIN)),
+            List.of(new MemberPageItem(1L, "닉네임", "MALE", "SILVER", "ACTIVE", LocalDateTime.MIN)),
             pageable,
             1);
     given(memberQueryRepository.findPage(condition, pageable)).willReturn(page);

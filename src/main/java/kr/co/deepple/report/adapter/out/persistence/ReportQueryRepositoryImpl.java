@@ -2,6 +2,7 @@ package kr.co.deepple.report.adapter.out.persistence;
 
 import static kr.co.deepple.report.domain.QReport.report;
 
+import com.querydsl.core.types.OrderSpecifier;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import java.time.LocalDate;
@@ -13,6 +14,7 @@ import kr.co.deepple.report.application.dto.RawReportDetailView;
 import kr.co.deepple.report.application.dto.RawReportView;
 import kr.co.deepple.report.application.dto.ReportSearchCondition;
 import kr.co.deepple.report.application.port.out.ReportQueryRepository;
+import kr.co.deepple.report.domain.ReportResult;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -44,7 +46,7 @@ public class ReportQueryRepositoryImpl implements ReportQueryRepository {
                 resultEq(condition.result()),
                 createdAtGoe(condition.createdAtGoe()),
                 createdAtLoe(condition.createdAtLoe()))
-            .orderBy(report.id.desc())
+            .orderBy(orderOf(condition.result()))
             .offset(pageable.getOffset())
             .limit(pageable.getPageSize())
             .fetch();
@@ -60,6 +62,11 @@ public class ReportQueryRepositoryImpl implements ReportQueryRepository {
             .fetchOne();
 
     return new PageImpl<>(views, pageable, totalCount);
+  }
+
+  // 대기 신고는 먼저 들어온 것부터 처리하도록 오래된 순, 나머지는 최근 순으로 보여 준다.
+  private OrderSpecifier<?> orderOf(String result) {
+    return ReportResult.PENDING.name().equals(result) ? report.id.asc() : report.id.desc();
   }
 
   private BooleanExpression resultEq(String result) {

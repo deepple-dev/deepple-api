@@ -7,6 +7,8 @@ import kr.co.deepple.heart.domain.TransactionType;
 
 public record AdminHeartTransactionView(
     long id,
+    long memberId,
+    @Schema(description = "회원 닉네임. 가입을 마치지 않았거나 탈퇴해 닉네임이 없으면 null") String nickname,
     LocalDateTime createdAt,
     @Schema(implementation = TransactionType.class) String transactionType,
     String content,
@@ -14,4 +16,9 @@ public record AdminHeartTransactionView(
     long heartBalance) {
   @QueryProjection
   public AdminHeartTransactionView {}
+
+  public AdminHeartTransactionView withNickname(String nickname) {
+    return new AdminHeartTransactionView(
+        id, memberId, nickname, createdAt, transactionType, content, heartAmount, heartBalance);
+  }
 }

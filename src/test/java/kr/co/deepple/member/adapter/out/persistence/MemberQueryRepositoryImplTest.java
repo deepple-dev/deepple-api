@@ -333,6 +333,7 @@ class MemberQueryRepositoryImplTest extends RepositoryTestSupport {
       assertThat(item.nickname()).isEqualTo(member.getProfile().getNickname().getValue());
       assertThat(item.activityStatus()).isEqualTo(member.getActivityStatus().name());
       assertThat(item.gender()).isEqualTo(member.getGender().name());
+      assertThat(item.grade()).isEqualTo(member.getGrade().name());
       assertThat(item.joinedAt()).isCloseTo(member.getCreatedAt(), within(1, ChronoUnit.MICROS));
     }
   }
@@ -529,7 +530,7 @@ class MemberQueryRepositoryImplTest extends RepositoryTestSupport {
   class SearchIdsQueryTest {
 
     @Test
-    @DisplayName("닉네임과 전화번호는 일치 여부로 찾고 두 조건을 함께 주면 모두 만족하는 회원만 찾는다.")
+    @DisplayName("닉네임은 일부만 맞아도, 전화번호는 일치해야 찾고 두 조건을 함께 주면 모두 만족하는 회원만 찾는다.")
     void searchIdsByNicknameAndPhoneNumber() {
       Member first =
           entityManager.persist(
@@ -539,7 +540,9 @@ class MemberQueryRepositoryImplTest extends RepositoryTestSupport {
               MemberFixture.builder().nickname("검색대상2").phoneNumber("01088880002").build());
       entityManager.flush();
 
-      assertThat(searchIds("검색대상", null, null, null)).isEmpty();
+      assertThat(searchIds("검색대상", null, null, null))
+          .containsExactlyInAnyOrder(first.getId(), second.getId());
+      assertThat(searchIds("없는닉네임", null, null, null)).isEmpty();
       assertThat(searchIds("검색대상1", null, null, null)).containsExactly(first.getId());
       assertThat(searchIds(null, "01088880002", null, null)).containsExactly(second.getId());
       assertThat(searchIds("검색대상1", "01088880002", null, null)).isEmpty();

@@ -6,15 +6,18 @@ import jakarta.validation.Valid;
 import kr.co.deepple.auth.application.AdminAuthService;
 import kr.co.deepple.auth.application.dto.AdminLoginRequest;
 import kr.co.deepple.auth.application.dto.AdminLoginResponse;
+import kr.co.deepple.auth.application.dto.AdminMeResponse;
 import kr.co.deepple.auth.application.dto.AdminRefreshResponse;
 import kr.co.deepple.auth.application.dto.AdminSignupRequest;
 import kr.co.deepple.auth.application.dto.AdminSignupResponse;
 import kr.co.deepple.common.config.ApiTags;
+import kr.co.deepple.common.security.CurrentAdminId;
 import kr.co.deepple.common.security.RefreshTokenCookies;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -73,5 +76,11 @@ public class AdminAuthController {
     return ResponseEntity.noContent()
         .header(HttpHeaders.SET_COOKIE, refreshTokenCookies.expire().toString())
         .build();
+  }
+
+  @Operation(summary = "로그인한 관리자 정보 조회")
+  @GetMapping("/me")
+  public ResponseEntity<AdminMeResponse> getMe(@CurrentAdminId long adminId) {
+    return ResponseEntity.ok(adminAuthService.getMe(adminId));
   }
 }

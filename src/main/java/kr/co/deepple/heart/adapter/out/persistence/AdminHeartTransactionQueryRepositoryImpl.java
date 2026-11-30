@@ -3,6 +3,7 @@ package kr.co.deepple.heart.adapter.out.persistence;
 import static kr.co.deepple.heart.domain.QHeartTransaction.heartTransaction;
 
 import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.core.types.dsl.NumberExpression;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import java.time.LocalDate;
@@ -37,6 +38,8 @@ public class AdminHeartTransactionQueryRepositoryImpl
             .select(
                 new QAdminHeartTransactionView(
                     heartTransaction.id,
+                    heartTransaction.memberId,
+                    Expressions.nullExpression(String.class),
                     heartTransaction.createdAt,
                     heartTransaction.transactionType.stringValue(),
                     heartTransaction.content,

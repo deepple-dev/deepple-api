@@ -169,6 +169,7 @@ public class MemberQueryRepositoryImpl implements MemberQueryRepository {
                     member.id,
                     member.profile.nickname.value,
                     member.profile.gender.stringValue(),
+                    member.grade.stringValue(),
                     member.activityStatus.stringValue(),
                     member.createdAt))
             .from(member)
@@ -279,8 +280,9 @@ public class MemberQueryRepositoryImpl implements MemberQueryRepository {
             .select(member.id)
             .from(member)
             .where(
+                // 관리자 검색이라 닉네임 일부만 입력해도 찾는다(회원 목록·하트 내역 검색과 같게).
                 condition.nickname() != null
-                    ? member.profile.nickname.value.eq(condition.nickname())
+                    ? member.profile.nickname.value.contains(condition.nickname())
                     : null,
                 condition.phoneNumber() != null
                     ? member.phoneNumber.value.eq(condition.phoneNumber())
