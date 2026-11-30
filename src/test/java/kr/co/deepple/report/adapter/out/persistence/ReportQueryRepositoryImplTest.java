@@ -113,6 +113,38 @@ class ReportQueryRepositoryImplTest extends RepositoryTestSupport {
     }
 
     @Test
+    @DisplayName("대기 신고는 먼저 들어온 신고부터, 전체는 최근 신고부터 반환")
+    void pendingOldestFirstOthersNewestFirst() {
+      // given
+      Member reporter = createMember("01000000001", "Reporter1");
+      Member reportee = createMember("01000000002", "Reportee1");
+      Report older =
+          createReport(
+              reporter, reportee, ReportReasonType.INAPPROPRIATE_IMAGE, ReportResult.PENDING);
+      Report newer =
+          createReport(
+              reporter, reportee, ReportReasonType.INAPPROPRIATE_IMAGE, ReportResult.PENDING);
+      entityManager.flush();
+
+      // when
+      Page<RawReportView> pending =
+          reportQueryRepository.getPage(
+              new ReportSearchCondition(ReportResult.PENDING.name(), null, null),
+              PageRequest.of(0, 10));
+      Page<RawReportView> all =
+          reportQueryRepository.getPage(
+              new ReportSearchCondition(null, null, null), PageRequest.of(0, 10));
+
+      // then
+      assertThat(pending.getContent())
+          .extracting(RawReportView::id)
+          .containsExactly(older.getId(), newer.getId());
+      assertThat(all.getContent())
+          .extracting(RawReportView::id)
+          .containsExactly(newer.getId(), older.getId());
+    }
+
+    @Test
     @DisplayName("result가 null이면 전체 반환")
     void shouldReturnAllWhenResultIsNull() {
       // given
