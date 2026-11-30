@@ -109,7 +109,7 @@ public class SecurityConfig {
             HttpMethod.PUT.name(),
             HttpMethod.PATCH.name(),
             HttpMethod.DELETE.name()));
-    // 관리자 웹은 관리자 피드 등록처럼 재전송에 안전한 요청에 Idempotency-Key를 붙인다.
+    // 관리자 웹은 관리자 피드 등록처럼 다시 보내도 한 번만 처리돼야 하는 요청에 Idempotency-Key를 붙인다.
     configuration.setAllowedHeaders(
         List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, IDEMPOTENCY_KEY_HEADER));
     configuration.setExposedHeaders(List.of(HttpHeaders.AUTHORIZATION));
