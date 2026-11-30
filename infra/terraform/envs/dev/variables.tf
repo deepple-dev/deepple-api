@@ -35,8 +35,9 @@ variable "nightly_shutdown" {
     stop_hour  = number
     start_hour = number
   })
+  # 앱스토어 심사를 dev 서버로 받는 동안 끈다(심사는 한국 밤에도 한다). 심사가 끝나면 true로 되돌린다.
   default = {
-    enabled    = true
+    enabled    = false
     stop_hour  = 2
     start_hour = 8
   }
