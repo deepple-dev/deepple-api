@@ -73,6 +73,25 @@ class ScreeningQueryRepositoryImplTest extends RepositoryTestSupport {
   }
 
   @Test
+  @DisplayName("대기 중인 심사는 먼저 신청한 심사부터 조회합니다.")
+  void findPendingScreeningsOldestFirst() throws InterruptedException {
+    // given
+    Screening oldest = em.persistAndFlush(ScreeningFixture.builder().memberId(MEMBER1_ID).build());
+    Thread.sleep(5);
+    Screening newest = em.persistAndFlush(ScreeningFixture.builder().memberId(MEMBER2_ID).build());
+    em.clear();
+
+    // when
+    Page<RawScreeningView> result =
+        screeningQueryRepository.findScreenings("PENDING", null, PageRequest.of(0, 10));
+
+    // then
+    assertThat(result.getContent())
+        .extracting(RawScreeningView::screeningId)
+        .containsExactly(oldest.getId(), newest.getId());
+  }
+
+  @Test
   @DisplayName("대기 중인 심사를 조회합니다.")
   void findPendingScreenings() {
     // given
