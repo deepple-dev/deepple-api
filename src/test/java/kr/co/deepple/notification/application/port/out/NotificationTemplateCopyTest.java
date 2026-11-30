@@ -37,7 +37,7 @@ class NotificationTemplateCopyTest extends RepositoryTestSupport {
         "MATCH_ACCEPT | 민지님과 매칭됐어요",
         "MATCH_REJECT | 민지님이 메시지를 거절했어요",
         "PROFILE_EXCHANGE_REQUEST | 민지님이 프로필 교환을 요청했어요",
-        "LIKE | 민지님이 내 프로필을 좋아해요",
+        "LIKE | 민지님이 호감을 보냈어요",
         "HEART_GRANTED | 하트 30개를 받았어요",
         "SCREENING_APPROVED | 프로필 심사를 통과했어요",
         "SCREENING_REJECTED | 프로필 심사가 반려됐어요 (사유: 부적절한 사진)"
