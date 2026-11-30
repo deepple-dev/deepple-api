@@ -14,7 +14,7 @@ public enum NotificationType {
   PROFILE_EXCHANGE_ACCEPT("프로필 교환 수락"),
   PROFILE_EXCHANGE_REJECT("프로필 교환 거절"),
 
-  LIKE("호감 보내기"),
+  LIKE("좋아요 보내기"),
 
   PROFILE_IMAGE_CHANGE_REQUEST("프로필 이미지 변경 요청"),
   INTERVIEW_WRITE_REQUEST("인터뷰 작성 요청"),
