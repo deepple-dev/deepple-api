@@ -311,7 +311,8 @@ class AdminMemberQueryServiceTest {
           findMemberInterviewAnswersUseCase,
           countMemberWarningsUseCase,
           findMemberScreeningProfilesUseCase,
-          findMemberNotificationSettingUseCase);
+          findMemberNotificationSettingUseCase,
+          findMemberSuspensionUseCase);
     }
   }
 }
