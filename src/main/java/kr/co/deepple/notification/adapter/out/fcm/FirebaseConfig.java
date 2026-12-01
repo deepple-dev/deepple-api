@@ -2,8 +2,8 @@ package kr.co.deepple.notification.adapter.out.fcm;
 
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
+import jakarta.annotation.PostConstruct;
 import java.time.Duration;
-import javax.annotation.PostConstruct;
 import kr.co.deepple.common.infra.google.GoogleWorkloadIdentityCredentials;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
