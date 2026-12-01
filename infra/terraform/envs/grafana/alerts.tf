@@ -6,6 +6,8 @@ locals {
   user_requests   = "deployment_environment_name=\"ENV\", uri!~\"/v3/api-docs.*|/swagger-ui.*\""
   requests        = "http_server_requests_milliseconds_count{${local.user_requests}}"
   enough_requests = "and on() sum(increase(${local.requests}[5m])) >= 10"
+  sends           = "notification_sends_total{deployment_environment_name=\"ENV\"}"
+  failed_sends    = "notification_sends_total{deployment_environment_name=\"ENV\", outcome=\"failure\"}"
 
   alert_rules = {
     high_error_rate = {
@@ -73,6 +75,17 @@ locals {
       what      = "최근 10분 동안 DLT로 간 Kafka 메시지 {{ printf \"%.0f\" $values.A.Value }}개"
       why       = "- 소비자 버그·데이터 문제로 바로 DLT로 가는 예외\n- DB·외부 장애가 재시도(약 16초)보다 길게 이어짐\n- 다른 토픽 이벤트가 아직 처리되지 않음(예: 하트 잔액 행이 없는 구매·미션 이벤트)"
       how       = "- Sentry·Grafana Explore에서 `Kafka 메시지를 DLT로 보냄` ERROR 로그의 `topic`·`consumerGroup`·예외 확인\n- 원인을 고친 뒤 `POST /admin/kafka/dead-letters/{topic}/replay`(SUPER_ADMIN)로 재처리"
+    }
+    notification_send_failures = {
+      title     = "Notification sends failing"
+      severity  = "warning"
+      query     = "sum(increase(${local.failed_sends}[1h])) / sum(increase(${local.sends}[1h])) and on() sum(increase(${local.sends}[1h])) >= 3"
+      evaluator = { type = "gt", value = 0.5 }
+      for       = "5m"
+      no_data   = "OK"
+      what      = "알림 발송 실패 비율 {{ humanizePercentage $values.A.Value }} (> 50%, 1시간, 발송 3건 이상일 때)"
+      why       = "- Firebase 초기화·인증 실패 (workload identity, 서비스 계정 권한)\n- FCM 장애\n- 만료된 기기 토큰 증가"
+      how       = "- Grafana Explore·CloudWatch `/ecs/deepple-ENV`에서 `알림 전송 실패` WARN 로그의 `errorCode`·원인 예외 확인\n- `notifications`에서 `FAILED_EXCEPTION` 기록의 `type`·`receiver_id` 확인"
     }
     old_gen_usage = {
       title     = "High old gen usage after GC"
