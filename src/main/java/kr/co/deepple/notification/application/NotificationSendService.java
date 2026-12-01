@@ -7,6 +7,7 @@ import static kr.co.deepple.notification.domain.NotificationStatus.FAILED_TEMPLA
 import static kr.co.deepple.notification.domain.NotificationStatus.FAILED_UNSUPPORTED_CHANNEL;
 import static kr.co.deepple.notification.domain.NotificationStatus.REJECTED_BY_PREFERENCE;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import kr.co.deepple.notification.application.port.in.SendNotificationCommand;
 import kr.co.deepple.notification.domain.DeviceRegistration;
 import kr.co.deepple.notification.domain.Notification;
@@ -21,9 +22,14 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class NotificationSendService {
 
+  private static final String SENDS_METRIC = "notification.sends";
+  private static final String OUTCOME_SUCCESS = "success";
+  private static final String OUTCOME_FAILURE = "failure";
+
   private final NotificationDataReader reader;
   private final NotificationDataWriter writer;
   private final NotificationSenderResolver notificationSenderResolver;
+  private final MeterRegistry meterRegistry;
 
   public void send(SendNotificationCommand command) {
     if (reader.existsNotification(command.idempotencyKey())) {
@@ -119,6 +125,7 @@ public class NotificationSendService {
     try {
       sender.send(notification, deviceRegistration);
       notification.markAsSent();
+      countSend(sender, OUTCOME_SUCCESS);
     } catch (Exception e) {
       log.atWarn()
           .setCause(e)
@@ -126,8 +133,15 @@ public class NotificationSendService {
           .addKeyValue("notificationType", notification.getType())
           .log("알림 전송 실패");
       notification.markAsFailed(FAILED_EXCEPTION);
+      countSend(sender, OUTCOME_FAILURE);
     }
     writer.save(notification);
+  }
+
+  private void countSend(NotificationSender sender, String outcome) {
+    meterRegistry
+        .counter(SENDS_METRIC, "channel", sender.channel().name(), "outcome", outcome)
+        .increment();
   }
 
   private void handleUnsupportedChannel(

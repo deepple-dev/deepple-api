@@ -20,6 +20,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
@@ -53,6 +55,8 @@ class NotificationSendServiceTest {
   @Mock NotificationDataWriter writer;
 
   @Mock NotificationSenderResolver notificationSenderResolver;
+
+  @Spy SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
 
   @InjectMocks NotificationSendService service;
 
@@ -168,6 +172,7 @@ class NotificationSendServiceTest {
     givenPreference(20L);
     givenDevice(20L);
     var sender = mock(NotificationSender.class);
+    when(sender.channel()).thenReturn(PUSH);
     when(notificationSenderResolver.resolve(PUSH)).thenReturn(Optional.of(sender));
 
     // when
@@ -180,6 +185,8 @@ class NotificationSendServiceTest {
     inOrder.verify(writer).save(any(Notification.class));
     assertThat(savedStatuses).containsExactly(CREATED, SENT);
     assertThat(savedNotifications.getFirst().getIdempotencyKey()).isEqualTo(KEY);
+    assertThat(sendCount("success")).isEqualTo(1.0);
+    assertThat(sendCount("failure")).isZero();
   }
 
   @Test
@@ -190,6 +197,7 @@ class NotificationSendServiceTest {
     givenPreference(20L);
     givenDevice(20L);
     var sender = mock(NotificationSender.class);
+    when(sender.channel()).thenReturn(PUSH);
     when(notificationSenderResolver.resolve(PUSH)).thenReturn(Optional.of(sender));
     doThrow(
             new DeeppleException(
@@ -204,6 +212,17 @@ class NotificationSendServiceTest {
 
     // then
     assertThat(savedStatuses).containsExactly(CREATED, FAILED_EXCEPTION);
+    assertThat(sendCount("failure")).isEqualTo(1.0);
+    assertThat(sendCount("success")).isZero();
+  }
+
+  private double sendCount(String outcome) {
+    var counter =
+        meterRegistry
+            .find("notification.sends")
+            .tags("channel", PUSH.name(), "outcome", outcome)
+            .counter();
+    return counter == null ? 0 : counter.count();
   }
 
   private SendNotificationCommand request(long receiverId) {
