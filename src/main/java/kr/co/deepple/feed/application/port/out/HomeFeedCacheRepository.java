@@ -17,7 +17,5 @@ public interface HomeFeedCacheRepository {
 
   void remove(FeedAudience audience, long feedId);
 
-  void remove(long feedId);
-
-  void removeAll(Collection<Long> feedIds);
+  void removeAll(FeedAudience audience, Collection<Long> feedIds);
 }

@@ -15,17 +15,21 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class HomeFeedListLoader {
 
-  static final String LOCK_KEY = "feed:home";
+  private static final String LOCK_KEY_PREFIX = "feed:home:";
 
   private final HomeFeedCacheRepository homeFeedCacheRepository;
   private final FeedRepository feedRepository;
   private final DistributedLockTemplate distributedLockTemplate;
 
+  static String lockKey(FeedAudience audience) {
+    return LOCK_KEY_PREFIX + audience.grade() + ":" + audience.gender();
+  }
+
   public void loadIfNotLoaded(FeedAudience audience) {
     if (homeFeedCacheRepository.isLoaded(audience)) {
       return;
     }
-    distributedLockTemplate.execute(LOCK_KEY, () -> loadIfStillNotLoaded(audience));
+    distributedLockTemplate.execute(lockKey(audience), () -> loadIfStillNotLoaded(audience));
   }
 
   private void loadIfStillNotLoaded(FeedAudience audience) {
