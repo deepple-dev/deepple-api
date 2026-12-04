@@ -32,9 +32,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
 
   private static final FeedAudience GOLD_MALE = new FeedAudience("GOLD", "MALE");
+  private static final FeedAudience SILVER_FEMALE = new FeedAudience("SILVER", "FEMALE");
 
   private static final int REQUEST_COUNT = 10;
   private static final long ADD_WAIT_MILLIS = 500L;
+  private static final long LATCH_WAIT_SECONDS = 10L;
 
   @Autowired private HomeFeedListLoader homeFeedListLoader;
 
@@ -128,9 +130,78 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
         .containsExactly(feed.getId());
   }
 
+  @Test
+  @DisplayName("한 등급·성별 목록을 채우는 동안에도 다른 등급·성별 목록은 기다리지 않고 채운다")
+  void loadOtherAudienceWhileLoading() {
+    // given
+    CountDownLatch release = new CountDownLatch(1);
+    try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+      CompletableFuture<Void> goldMaleLoading = loadGoldMaleUntil(release, executor);
+      try {
+        // when
+        homeFeedListLoader.loadIfNotLoaded(SILVER_FEMALE);
+
+        // then
+        assertThat(homeFeedCacheRepository.isLoaded(SILVER_FEMALE)).isTrue();
+        assertThat(homeFeedCacheRepository.isLoaded(GOLD_MALE)).isFalse();
+      } finally {
+        release.countDown();
+      }
+      goldMaleLoading.join();
+    }
+    assertThat(homeFeedCacheRepository.isLoaded(GOLD_MALE)).isTrue();
+  }
+
+  @Test
+  @DisplayName("한 등급·성별 목록을 채우는 동안에도 다른 등급·성별에 보이는 피드는 기다리지 않고 추가한다")
+  void addFeedToOtherAudienceWhileLoading() {
+    // given
+    FeedAuthor author =
+        feedAuthorRepository.save(FeedAuthorFixture.builder().activityStatus("ACTIVE").build());
+    Feed feed =
+        feedRepository.save(
+            TextFeedFixture.builder().authorId(author.getId()).grade("SILVER").build());
+    homeFeedCacheRepository.replace(SILVER_FEMALE, List.of());
+    CountDownLatch release = new CountDownLatch(1);
+    try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+      CompletableFuture<Void> goldMaleLoading = loadGoldMaleUntil(release, executor);
+      try {
+        // when
+        syncHomeFeedCacheService.addFeed(feed.getId());
+
+        // then
+        assertThat(homeFeedCacheRepository.findSortKeys(SILVER_FEMALE, Long.MAX_VALUE, 10))
+            .extracting(HomeFeedSortKey::feedId)
+            .containsExactly(feed.getId());
+      } finally {
+        release.countDown();
+      }
+      goldMaleLoading.join();
+    }
+  }
+
+  private CompletableFuture<Void> loadGoldMaleUntil(
+      CountDownLatch release, ExecutorService executor) {
+    CountDownLatch loading = new CountDownLatch(1);
+    doAnswer(
+            invocation -> {
+              loading.countDown();
+              await(release);
+              return List.of();
+            })
+        .when(feedRepository)
+        .findHomeUserFeedSortKeys("GOLD");
+    CompletableFuture<Void> goldMaleLoading =
+        CompletableFuture.runAsync(() -> homeFeedListLoader.loadIfNotLoaded(GOLD_MALE), executor);
+    await(loading);
+    return goldMaleLoading;
+  }
+
   private static void await(CountDownLatch latch) {
     try {
-      latch.await();
+      if (!latch.await(LATCH_WAIT_SECONDS, TimeUnit.SECONDS)) {
+        throw new IllegalStateException("기다리는 작업이 시작되지 않았습니다");
+      }
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new IllegalStateException(e);

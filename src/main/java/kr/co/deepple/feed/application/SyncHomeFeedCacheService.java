@@ -1,8 +1,10 @@
 package kr.co.deepple.feed.application;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import kr.co.deepple.common.lock.DistributedLockTemplate;
 import kr.co.deepple.feed.application.dto.HomeFeedSortKey;
 import kr.co.deepple.feed.application.port.in.SyncHomeFeedCacheUseCase;
@@ -28,36 +30,38 @@ public class SyncHomeFeedCacheService implements SyncHomeFeedCacheUseCase {
 
   @Override
   public void addFeed(long feedId) {
-    distributedLockTemplate.executeInTransaction(
-        HomeFeedListLoader.LOCK_KEY,
-        () ->
-            feedRepository
-                .findByIdAndDeletedAtIsNull(feedId)
-                .filter(Feed::isPublished)
-                .ifPresent(this::addToHome));
+    Set<FeedAudience> audiences =
+        findPublishedFeed(feedId).map(Feed::getVisibleAudiences).orElse(Set.of());
+    executeForEach(
+        audiences,
+        audience ->
+            findPublishedFeed(feedId)
+                .filter(feed -> feed.getVisibleAudiences().contains(audience))
+                .ifPresent(feed -> addToHome(audience, feed)));
   }
 
   @Override
   public void syncFeed(long feedId) {
     feedSnapshotCacheRepository.invalidateFeed(feedId);
-    distributedLockTemplate.executeInTransaction(
-        HomeFeedListLoader.LOCK_KEY, () -> syncHomeFeed(feedId));
+    executeForEach(FeedAudience.ALL, audience -> syncHomeFeed(audience, feedId));
   }
 
-  private void syncHomeFeed(long feedId) {
-    Optional<Feed> published =
-        feedRepository.findByIdAndDeletedAtIsNull(feedId).filter(Feed::isPublished);
-    Set<FeedAudience> visibleAudiences = published.map(Feed::getVisibleAudiences).orElse(Set.of());
-    published.ifPresent(this::addToHome);
-    FeedAudience.ALL.stream()
-        .filter(audience -> !visibleAudiences.contains(audience))
-        .forEach(audience -> homeFeedCacheRepository.remove(audience, feedId));
+  private void syncHomeFeed(FeedAudience audience, long feedId) {
+    Optional<Feed> visible =
+        findPublishedFeed(feedId).filter(feed -> feed.getVisibleAudiences().contains(audience));
+    if (visible.isPresent()) {
+      addToHome(audience, visible.get());
+      return;
+    }
+    homeFeedCacheRepository.remove(audience, feedId);
   }
 
   @Override
   public void removeFeed(long feedId) {
-    distributedLockTemplate.execute(
-        HomeFeedListLoader.LOCK_KEY, () -> homeFeedCacheRepository.remove(feedId));
+    FeedAudience.ALL.forEach(audience ->
+        distributedLockTemplate.execute(
+            HomeFeedListLoader.lockKey(audience),
+            () -> homeFeedCacheRepository.remove(audience, feedId)));
     feedSnapshotCacheRepository.invalidateFeed(feedId);
   }
 
@@ -69,22 +73,32 @@ public class SyncHomeFeedCacheService implements SyncHomeFeedCacheUseCase {
   @Override
   public void syncAuthorFeeds(long authorId) {
     feedSnapshotCacheRepository.invalidateAuthor(authorId);
-    distributedLockTemplate.executeInTransaction(
-        HomeFeedListLoader.LOCK_KEY, () -> syncHomeFeeds(authorId));
+    executeForEach(FeedAudience.ALL, audience -> syncHomeFeeds(audience, authorId));
   }
 
-  private void syncHomeFeeds(long authorId) {
+  private void syncHomeFeeds(FeedAudience audience, long authorId) {
     FeedAuthor author = feedAuthorReader.getAuthor(authorId);
     List<UserFeed> feeds = feedRepository.findPublishedUserFeedsByAuthorId(authorId);
     if (author.isActive()) {
-      feeds.forEach(this::addToHome);
+      feeds.stream()
+          .filter(feed -> feed.getVisibleAudiences().contains(audience))
+          .forEach(feed -> addToHome(audience, feed));
       return;
     }
-    homeFeedCacheRepository.removeAll(feeds.stream().map(Feed::getId).toList());
+    homeFeedCacheRepository.removeAll(audience, feeds.stream().map(Feed::getId).toList());
   }
 
-  private void addToHome(Feed feed) {
-    HomeFeedSortKey sortKey = HomeFeedSortKey.of(feed);
-    feed.getVisibleAudiences().forEach(audience -> homeFeedCacheRepository.add(audience, sortKey));
+  private Optional<Feed> findPublishedFeed(long feedId) {
+    return feedRepository.findByIdAndDeletedAtIsNull(feedId).filter(Feed::isPublished);
+  }
+
+  private void addToHome(FeedAudience audience, Feed feed) {
+    homeFeedCacheRepository.add(audience, HomeFeedSortKey.of(feed));
+  }
+
+  private void executeForEach(Collection<FeedAudience> audiences, Consumer<FeedAudience> action) {
+    audiences.forEach(audience ->
+        distributedLockTemplate.executeInTransaction(
+            HomeFeedListLoader.lockKey(audience), () -> action.accept(audience)));
   }
 }

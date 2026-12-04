@@ -85,20 +85,12 @@ public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
   }
 
   @Override
-  public void remove(long feedId) {
-    String member = toMember(feedId);
-    FeedAudience.ALL.forEach(
-        audience -> redisTemplate.opsForZSet().remove(buildKey(audience), member));
-  }
-
-  @Override
-  public void removeAll(Collection<Long> feedIds) {
+  public void removeAll(FeedAudience audience, Collection<Long> feedIds) {
     if (feedIds.isEmpty()) {
       return;
     }
     Object[] members = feedIds.stream().map(this::toMember).toArray();
-    FeedAudience.ALL.forEach(
-        audience -> redisTemplate.opsForZSet().remove(buildKey(audience), members));
+    redisTemplate.opsForZSet().remove(buildKey(audience), members);
   }
 
   private Set<TypedTuple<String>> toTuples(List<HomeFeedSortKey> sortKeys) {
