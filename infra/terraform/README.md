@@ -12,7 +12,8 @@ infra/terraform/
     ├── shared/  # 계정 공통 (ECR, GitHub OIDC, Route 53, 알림, CloudTrail)
     ├── dev/     # 개발 서버 (dev-api.deepple.co.kr)
     ├── grafana/ # Grafana Cloud 알람·대시보드 (dev·prod 공용 스택 deepple)
-    └── prod/    # 운영 서버 (api.deepple.co.kr, 아직 apply 안 함)
+    ├── prod/    # 운영 서버 (api.deepple.co.kr, 아직 apply 안 함)
+    └── perf/    # 성능 테스트 서버 (prod와 같은 구성, 측정할 때만 띄움)
 ```
 
 ## 시작하기
@@ -74,6 +75,47 @@ terraform apply            # 실제 적용
 - 이미지가 없다고 실패하면: 앱 코드가 바뀌지 않은 커밋이라 dev 빌드가 돌지 않은 것이다. `Deploy` 워크플로를 그 커밋에서 수동 실행한 뒤 다시 실행한다.
 - 되돌리기: Actions → `Deploy prod` → Run workflow에서 "Use workflow from"을 이전 버전 태그로 골라 실행한다. main에서 실행하면 아무것도 하지 않는다.
 - ECR은 `v` 태그 이미지를 최근 20개까지 따로 보관한다.
+
+### perf
+
+성능 테스트 전용 환경이다. prod와 같은 크기(앱 1 vCPU·2GB, `db.t4g.small`, ElastiCache Serverless Valkey, Kafka EC2 `t4g.small`)로 띄우고, 같은 VPC 안의 k6 task가 내부 ALB로 부하를 준다. 측정할 때만 apply하고 끝나면 destroy한다. 켜 두면 시간당 약 $0.3가 든다.
+
+- prod와 다른 점
+  - 도메인·HTTPS 없이 내부 ALB(HTTP)만 둔다. 인터넷에서 접근할 수 없다.
+  - 앱 task는 Spot 없이 일반 Fargate로 `app.min_count`~`app.max_count`개(기본 1개 고정)를 띄운다.
+  - 알림, 배포 파이프라인, 이미지 처리 Lambda, CloudFront, 백업·스냅샷을 만들지 않는다. 이미지 결과 SQS queue는 앱이 시작하려면 있어야 해서 빈 queue만 둔다.
+  - 앱은 prod 프로필로 띄우되 문자·푸시·Google Play 연동을 끄고, 모든 번호가 `008008`로 로그인되게 한다.
+  - 지표·trace·로그의 환경 이름은 `perf`다. Grafana 대시보드에서 `env=perf`로 보고, dev·prod 알림 규칙에는 걸리지 않는다.
+  - Grafana Cloud 토큰은 같은 스택을 쓰는 `deepple-dev/grafana-cloud`를 같이 쓴다.
+- prod 구성이 바뀌면(task 크기, DB 등급, 앱 설정 등) perf도 같이 바꾼다. 측정 전에 `diff -r envs/prod envs/perf`로 차이를 확인한다.
+- 앱 이미지는 `variables.tf`의 `image_tag`다. 측정할 커밋의 SHA로 바꿔 apply하거나 `-var image_tag=<SHA>`로 넘긴다.
+
+띄우기와 지우기:
+
+```bash
+cd infra/terraform/envs/perf
+terraform apply          # 15분쯤 걸린다 (RDS·ElastiCache 생성)
+terraform destroy        # 끝나면 반드시 지운다
+```
+
+- destroy 전에 실행 중인 k6 task가 없는지 확인한다. Terraform이 관리하지 않는 task가 남아 있으면 cluster·subnet 삭제가 실패한다.
+  ```bash
+  aws ecs list-tasks --cluster deepple-perf --family deepple-perf-k6   # 있으면 aws ecs stop-task로 멈춘다
+  ```
+
+- 첫 apply에서 앱이 Kafka보다 먼저 뜨면 토픽을 만들지 못한다. 앱 로그에 Kafka 오류가 있으면 `aws ecs update-service --cluster deepple-perf --service deepple-perf-api --force-new-deployment`로 다시 띄운다.
+
+부하 주기(리포 루트에서 실행):
+
+```bash
+aws s3 sync perf/k6 "$(terraform -chdir=infra/terraform/envs/perf output -raw k6_scripts_uri)"
+aws ecs run-task --cluster deepple-perf --task-definition deepple-perf-k6 --launch-type FARGATE \
+  --network-configuration "$(terraform -chdir=infra/terraform/envs/perf output -raw k6_network_configuration)"
+```
+
+- 기본은 `smoke.js`를 실행한다. 다른 스크립트는 `--overrides '{"containerOverrides":[{"name":"k6","command":["run","--out","opentelemetry","load.js"]}]}'`로 바꾼다.
+- k6 요약 결과는 CloudWatch `/ecs/deepple-perf`의 `k6/` 로그 스트림에 남는다. k6 지표는 `k6_` 접두어로 Grafana Cloud에 들어간다.
+- k6 task(2 vCPU·4GB)의 CPU가 80%, 메모리가 90%를 넘으면 부하 생성기가 병목이므로 `k6` 변수로 키운다.
 
 ## Secret
 

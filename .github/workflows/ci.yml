@@ -146,7 +146,7 @@ jobs:
 
       - name: Validate
         run: |
-          for dir in bootstrap envs/shared envs/dev; do
+          for dir in bootstrap envs/shared envs/dev envs/perf; do
             echo "::group::$dir"
             terraform -chdir="$dir" init -backend=false -input=false
             terraform -chdir="$dir" validate
