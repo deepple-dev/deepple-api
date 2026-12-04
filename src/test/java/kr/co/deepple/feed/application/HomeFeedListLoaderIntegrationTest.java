@@ -15,10 +15,13 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 import kr.co.deepple.common.support.IntegrationTestSupport;
 import kr.co.deepple.feed.application.dto.HomeFeedSortKey;
+import kr.co.deepple.feed.application.port.out.FeedAuthorRepository;
 import kr.co.deepple.feed.application.port.out.FeedRepository;
 import kr.co.deepple.feed.application.port.out.HomeFeedCacheRepository;
 import kr.co.deepple.feed.domain.Feed;
 import kr.co.deepple.feed.domain.FeedAudience;
+import kr.co.deepple.feed.domain.FeedAuthor;
+import kr.co.deepple.feed.fixture.FeedAuthorFixture;
 import kr.co.deepple.feed.fixture.TextFeedFixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,6 +41,8 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
   @Autowired private HomeFeedCacheRepository homeFeedCacheRepository;
 
   @Autowired private SyncHomeFeedCacheService syncHomeFeedCacheService;
+
+  @Autowired private FeedAuthorRepository feedAuthorRepository;
 
   @MockitoSpyBean private FeedRepository feedRepository;
 
@@ -97,6 +102,27 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
 
     // then
     adding.get().join();
+    assertThat(homeFeedCacheRepository.findSortKeys(GOLD_MALE, Long.MAX_VALUE, 10))
+        .extracting(HomeFeedSortKey::feedId)
+        .containsExactly(feed.getId());
+  }
+
+  @Test
+  @DisplayName("목록이 채워지지 않은 사이 발행된 피드도 목록을 채울 때 함께 채운다")
+  void loadFeedPublishedWhileUnloaded() {
+    // given
+    FeedAuthor author =
+        feedAuthorRepository.save(FeedAuthorFixture.builder().activityStatus("ACTIVE").build());
+    Feed feed =
+        feedRepository.save(
+            TextFeedFixture.builder().authorId(author.getId()).grade("GOLD").build());
+    syncHomeFeedCacheService.addFeed(feed.getId());
+
+    // when
+    homeFeedListLoader.loadIfNotLoaded(GOLD_MALE);
+
+    // then
+    assertThat(homeFeedCacheRepository.isLoaded(GOLD_MALE)).isTrue();
     assertThat(homeFeedCacheRepository.findSortKeys(GOLD_MALE, Long.MAX_VALUE, 10))
         .extracting(HomeFeedSortKey::feedId)
         .containsExactly(feed.getId());

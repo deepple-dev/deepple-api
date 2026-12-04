@@ -12,13 +12,14 @@ import kr.co.deepple.feed.domain.FeedAudience;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations.TypedTuple;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Repository;
 
 @Repository
 @RequiredArgsConstructor
 public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
 
-  private static final String KEY_PREFIX = "feed:home:v2:";
+  private static final String KEY_PREFIX = "feed:home:v3:";
   private static final String LOADING_KEY_INFIX = ":loading:";
   private static final String LOADED_MARKER = "loaded";
   private static final double LOADED_MARKER_SCORE = -1.0;
@@ -26,6 +27,15 @@ public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
   private static final String MEMBER_FORMAT = "%019d";
   private static final int ADD_BATCH_SIZE = 1000;
   private static final Duration TTL = Duration.ofHours(1);
+  private static final RedisScript<Long> ADD_IF_LOADED =
+      RedisScript.of(
+          """
+          if redis.call('ZSCORE', KEYS[1], ARGV[1]) then
+            return redis.call('ZADD', KEYS[1], ARGV[2], ARGV[3])
+          end
+          return nil
+          """,
+          Long.class);
 
   private final StringRedisTemplate redisTemplate;
 
@@ -61,7 +71,12 @@ public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
 
   @Override
   public void add(FeedAudience audience, HomeFeedSortKey sortKey) {
-    redisTemplate.opsForZSet().add(buildKey(audience), toMember(sortKey.feedId()), sortKey.score());
+    redisTemplate.execute(
+        ADD_IF_LOADED,
+        List.of(buildKey(audience)),
+        LOADED_MARKER,
+        String.valueOf(sortKey.score()),
+        toMember(sortKey.feedId()));
   }
 
   @Override
@@ -101,6 +116,6 @@ public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
   }
 
   private String buildKey(FeedAudience audience) {
-    return KEY_PREFIX + audience.grade() + ":" + audience.gender();
+    return KEY_PREFIX + "{" + audience.grade() + ":" + audience.gender() + "}";
   }
 }

@@ -98,6 +98,8 @@ class AdminFeedServiceIntegrationTest extends IntegrationTestSupport {
     member =
         feedAuthorRepository.save(
             FeedAuthorFixture.builder().memberId(MEMBER_ID).grade("GOLD").nickname("진저").build());
+    List.of(GOLD_MALE, GOLD_FEMALE, SILVER_MALE)
+        .forEach(audience -> homeFeedCacheRepository.replace(audience, List.of()));
   }
 
   @Test
