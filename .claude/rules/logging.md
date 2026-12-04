@@ -32,7 +32,7 @@ paths:
 - `user.id`, `user.roles`, `http.request.method`, `http.route`, `event.action`은 MDC로 자동으로 붙는다(`common/logging`). 메시지나 key-value에 다시 넣지 않는다. MDC와 같은 key를 key-value로 넣으면 그 로그는 출력되지 않는다.
   - 요청: `RequestLogContextInterceptor`
   - 이벤트 핸들러·스케줄러: `EventLogContextAspect`
-  - `@Async`: `AsyncConfig`가 MDC를 다른 스레드로 전달
+  - `@Async`: `AsyncExecutorConfig`가 MDC를 다른 스레드로 전달
 - 요청한 회원과 다른 회원의 ID(`receiverId`, `blockedId` 등)만 key-value로 넣는다.
 
 ## log and throw 금지
