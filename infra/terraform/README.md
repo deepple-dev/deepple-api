@@ -98,24 +98,34 @@ terraform apply          # 15분쯤 걸린다 (RDS·ElastiCache 생성)
 terraform destroy        # 끝나면 반드시 지운다
 ```
 
-- destroy 전에 실행 중인 k6 task가 없는지 확인한다. Terraform이 관리하지 않는 task가 남아 있으면 cluster·subnet 삭제가 실패한다.
+- destroy 전에 실행 중인 task(k6·mysql·redis)가 없는지 확인한다. Terraform이 관리하지 않는 task가 남아 있으면 cluster·subnet 삭제가 실패한다.
   ```bash
-  aws ecs list-tasks --cluster deepple-perf --family deepple-perf-k6   # 있으면 aws ecs stop-task로 멈춘다
+  aws ecs list-tasks --cluster deepple-perf   # 앱·Alloy 외에 있으면 aws ecs stop-task로 멈춘다
   ```
 
 - 첫 apply에서 앱이 Kafka보다 먼저 뜨면 토픽을 만들지 못한다. 앱 로그에 Kafka 오류가 있으면 `aws ecs update-service --cluster deepple-perf --service deepple-perf-api --force-new-deployment`로 다시 띄운다.
 
-부하 주기(리포 루트에서 실행):
+perf 안에서 실행하는 task는 세 가지다. 모두 S3 `scripts_uri`의 `perf/` 디렉터리를 받아 실행하므로, 스크립트를 바꾸면 먼저 올린다(리포 루트에서 실행).
 
 ```bash
-aws s3 sync perf/k6 "$(terraform -chdir=infra/terraform/envs/perf output -raw k6_scripts_uri)"
-aws ecs run-task --cluster deepple-perf --task-definition deepple-perf-k6 --launch-type FARGATE \
-  --network-configuration "$(terraform -chdir=infra/terraform/envs/perf output -raw k6_network_configuration)"
+aws s3 sync perf "$(terraform -chdir=infra/terraform/envs/perf output -raw scripts_uri)" --delete
 ```
 
-- 기본은 `smoke.js`를 실행한다. 다른 스크립트는 `--overrides '{"containerOverrides":[{"name":"k6","command":["run","--out","opentelemetry","load.js"]}]}'`로 바꾼다.
-- k6 요약 결과는 CloudWatch `/ecs/deepple-perf`의 `k6/` 로그 스트림에 남는다. k6 지표는 `k6_` 접두어로 Grafana Cloud에 들어간다.
+| task | 하는 일 | 바꾸는 값 |
+|---|---|---|
+| `deepple-perf-k6` | 부하 주기 (`perf/k6`, 기본 `feed.js`) | k6 `command`, 환경 변수 `PROFILE`·`TARGET` 등 |
+| `deepple-perf-mysql` | SQL 실행 (`perf/sql`) | 환경 변수 `SQL_FILE` (기본 `seed.sql`) |
+| `deepple-perf-redis` | 캐시 키 지우기 (`perf/redis`) | 환경 변수 `SCRIPT` (기본 `bust-home.sh`) |
+
+```bash
+aws ecs run-task --cluster deepple-perf --task-definition deepple-perf-k6 --launch-type FARGATE \
+  --network-configuration "$(terraform -chdir=infra/terraform/envs/perf output -raw runner_network_configuration)"
+```
+
+- 다른 동작은 `--overrides`로 바꾼다. 예: `'{"containerOverrides":[{"name":"mysql","environment":[{"name":"SQL_FILE","value":"check-counts.sql"}]}]}'`
+- 결과는 CloudWatch `/ecs/deepple-perf`의 `k6/`·`mysql/`·`redis/` 로그 스트림에 남는다. k6 지표는 `k6_` 접두어로 Grafana Cloud에 들어간다.
 - k6 task(2 vCPU·4GB)의 CPU가 80%, 메모리가 90%를 넘으면 부하 생성기가 병목이므로 `k6` 변수로 키운다.
+- 시나리오와 측정 순서는 [`perf/README.md`](../../perf/README.md)에 있다.
 
 ## Secret
 

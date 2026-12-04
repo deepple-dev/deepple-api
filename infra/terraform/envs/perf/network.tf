@@ -54,6 +54,14 @@ resource "aws_vpc_security_group_ingress_rule" "db_from_app" {
   to_port                      = 3306
 }
 
+resource "aws_vpc_security_group_ingress_rule" "db_from_runner" {
+  security_group_id            = aws_security_group.db.id
+  referenced_security_group_id = aws_security_group.runner.id
+  ip_protocol                  = "tcp"
+  from_port                    = 3306
+  to_port                      = 3306
+}
+
 resource "aws_security_group" "cache" {
   name        = "${local.name}-cache"
   description = "ElastiCache"
@@ -68,15 +76,23 @@ resource "aws_vpc_security_group_ingress_rule" "cache_from_app" {
   to_port                      = 6380
 }
 
+resource "aws_vpc_security_group_ingress_rule" "cache_from_runner" {
+  security_group_id            = aws_security_group.cache.id
+  referenced_security_group_id = aws_security_group.runner.id
+  ip_protocol                  = "tcp"
+  from_port                    = 6379
+  to_port                      = 6380
+}
+
 resource "aws_security_group" "alb" {
   name        = "${local.name}-alb"
   description = "Internal ALB"
   vpc_id      = module.vpc.vpc_id
 }
 
-resource "aws_vpc_security_group_ingress_rule" "alb_from_k6" {
+resource "aws_vpc_security_group_ingress_rule" "alb_from_runner" {
   security_group_id            = aws_security_group.alb.id
-  referenced_security_group_id = aws_security_group.k6.id
+  referenced_security_group_id = aws_security_group.runner.id
   ip_protocol                  = "tcp"
   from_port                    = 80
   to_port                      = 80
@@ -110,8 +126,8 @@ resource "aws_security_group" "alloy" {
 
 resource "aws_vpc_security_group_ingress_rule" "alloy_otlp" {
   for_each = {
-    for pair in setproduct(["app", "k6"], ["4317", "4318"]) : "${pair[0]}-${pair[1]}" => {
-      source = pair[0] == "app" ? aws_security_group.app.id : aws_security_group.k6.id
+    for pair in setproduct(["app", "runner"], ["4317", "4318"]) : "${pair[0]}-${pair[1]}" => {
+      source = pair[0] == "app" ? aws_security_group.app.id : aws_security_group.runner.id
       port   = tonumber(pair[1])
     }
   }
@@ -129,14 +145,14 @@ resource "aws_vpc_security_group_egress_rule" "alloy_all" {
   ip_protocol       = "-1"
 }
 
-resource "aws_security_group" "k6" {
-  name        = "${local.name}-k6"
-  description = "k6 load generator"
+resource "aws_security_group" "runner" {
+  name        = "${local.name}-runner"
+  description = "k6 and tool tasks"
   vpc_id      = module.vpc.vpc_id
 }
 
-resource "aws_vpc_security_group_egress_rule" "k6_all" {
-  security_group_id = aws_security_group.k6.id
+resource "aws_vpc_security_group_egress_rule" "runner_all" {
+  security_group_id = aws_security_group.runner.id
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
 }

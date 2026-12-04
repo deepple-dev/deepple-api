@@ -10,15 +10,15 @@ output "alb_url" {
   value = "http://${aws_lb.this.dns_name}"
 }
 
-output "k6_scripts_uri" {
-  value = "s3://${aws_s3_bucket.storage.bucket}/${local.k6_scripts_prefix}/"
+output "scripts_uri" {
+  value = "s3://${aws_s3_bucket.storage.bucket}/${local.scripts_prefix}/"
 }
 
-output "k6_network_configuration" {
+output "runner_network_configuration" {
   value = jsonencode({
     awsvpcConfiguration = {
       subnets        = module.vpc.private_subnets
-      securityGroups = [aws_security_group.k6.id]
+      securityGroups = [aws_security_group.runner.id]
       assignPublicIp = "DISABLED"
     }
   })

@@ -75,9 +75,21 @@ variable "k6" {
 }
 
 variable "aws_cli_version" {
-  description = "k6 스크립트를 S3에서 받는 aws-cli 이미지 버전"
+  description = "perf 스크립트를 S3에서 받는 aws-cli 이미지 버전"
   type        = string
   default     = "2.43.2"
+}
+
+variable "mysql_client_version" {
+  description = "시드·정합성 확인 SQL을 실행하는 mysql 이미지 버전"
+  type        = string
+  default     = "8.4.13"
+}
+
+variable "valkey_client_version" {
+  description = "캐시 키를 지우는 valkey 이미지 버전"
+  type        = string
+  default     = "8.1.11"
 }
 
 variable "alloy_version" {
