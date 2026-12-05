@@ -57,8 +57,9 @@ public interface FeedRepository extends JpaRepository<Feed, Long> {
         AND f.status = kr.co.deepple.feed.domain.FeedStatus.PUBLISHED
         AND f.deletedAt IS NULL
         AND a.activityStatus = 'ACTIVE'
+      ORDER BY f.publishedAt DESC, f.id DESC
       """)
-  List<HomeFeedSortKey> findHomeUserFeedSortKeys(String grade);
+  List<HomeFeedSortKey> findHomeUserFeedSortKeys(String grade, Limit limit);
 
   @Query(
       """
@@ -67,8 +68,10 @@ public interface FeedRepository extends JpaRepository<Feed, Long> {
       WHERE f.status = kr.co.deepple.feed.domain.FeedStatus.PUBLISHED
         AND f.deletedAt IS NULL
         AND f.targetGender IN :targetGenders
+      ORDER BY f.isPinned DESC, f.publishedAt DESC, f.id DESC
       """)
-  List<HomeFeedSortKey> findHomeOfficialFeedSortKeys(Collection<FeedTargetGender> targetGenders);
+  List<HomeFeedSortKey> findHomeOfficialFeedSortKeys(
+      Collection<FeedTargetGender> targetGenders, Limit limit);
 
   @Query(
       """

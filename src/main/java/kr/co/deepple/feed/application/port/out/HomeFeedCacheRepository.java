@@ -8,6 +8,8 @@ import kr.co.deepple.feed.domain.FeedAudience;
 
 public interface HomeFeedCacheRepository {
 
+  int MAX_FEED_COUNT = 2_000;
+
   boolean isLoaded(FeedAudience audience);
 
   boolean expiresWithin(FeedAudience audience, Duration duration);

@@ -24,6 +24,7 @@ public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
   private static final String LOADING_KEY_INFIX = ":loading:";
   private static final String LOADED_MARKER = "loaded";
   private static final double LOADED_MARKER_SCORE = -1.0;
+  private static final double CUTOFF_MARKER_OFFSET = -2.0;
   private static final double MIN_FEED_SCORE = 0.0;
   private static final String MEMBER_FORMAT = "%019d";
   private static final int ADD_BATCH_SIZE = 1000;
@@ -32,10 +33,21 @@ public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
   private static final RedisScript<Long> ADD_IF_LOADED =
       RedisScript.of(
           """
-          if redis.call('ZSCORE', KEYS[1], ARGV[1]) then
-            return redis.call('ZADD', KEYS[1], ARGV[2], ARGV[3])
+          local marker = redis.call('ZSCORE', KEYS[1], ARGV[1])
+          if not marker then
+            return nil
           end
-          return nil
+          marker = tonumber(marker)
+          if marker <= -2 and tonumber(ARGV[2]) < -2 - marker then
+            return 0
+          end
+          local added = redis.call('ZADD', KEYS[1], ARGV[2], ARGV[3])
+          local removed = redis.call('ZREMRANGEBYRANK', KEYS[1], 1, -(tonumber(ARGV[4]) + 1))
+          if removed > 0 then
+            local oldest = redis.call('ZRANGE', KEYS[1], 1, 1, 'WITHSCORES')
+            redis.call('ZADD', KEYS[1], string.format('%.0f', -2 - tonumber(oldest[2])), ARGV[1])
+          end
+          return added
           """,
           Long.class);
 
@@ -71,7 +83,7 @@ public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
   @Override
   public void replace(FeedAudience audience, List<HomeFeedSortKey> sortKeys) {
     String loadingKey = buildKey(audience) + LOADING_KEY_INFIX + UUID.randomUUID();
-    redisTemplate.opsForZSet().add(loadingKey, LOADED_MARKER, LOADED_MARKER_SCORE);
+    redisTemplate.opsForZSet().add(loadingKey, LOADED_MARKER, markerScore(sortKeys));
     redisTemplate.expire(loadingKey, TTL);
     for (int from = 0; from < sortKeys.size(); from += ADD_BATCH_SIZE) {
       List<HomeFeedSortKey> batch =
@@ -88,7 +100,8 @@ public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
         List.of(buildKey(audience)),
         LOADED_MARKER,
         String.valueOf(sortKey.score()),
-        toMember(sortKey.feedId()));
+        toMember(sortKey.feedId()),
+        String.valueOf(MAX_FEED_COUNT));
   }
 
   @Override
@@ -103,6 +116,14 @@ public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
     }
     Object[] members = feedIds.stream().map(this::toMember).toArray();
     redisTemplate.opsForZSet().remove(buildKey(audience), members);
+  }
+
+  private double markerScore(List<HomeFeedSortKey> sortKeys) {
+    if (sortKeys.size() < MAX_FEED_COUNT) {
+      return LOADED_MARKER_SCORE;
+    }
+    long oldestScore = sortKeys.stream().mapToLong(HomeFeedSortKey::score).min().orElseThrow();
+    return CUTOFF_MARKER_OFFSET - oldestScore;
   }
 
   private Set<TypedTuple<String>> toTuples(List<HomeFeedSortKey> sortKeys) {

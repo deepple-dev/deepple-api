@@ -1,6 +1,7 @@
 package kr.co.deepple.feed.application;
 
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 import kr.co.deepple.common.lock.DistributedLockTemplate;
@@ -11,6 +12,7 @@ import kr.co.deepple.feed.domain.FeedAudience;
 import kr.co.deepple.feed.domain.FeedTargetGender;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
 
 @Slf4j
@@ -21,6 +23,10 @@ public class HomeFeedListLoader {
   private static final String LOCK_KEY_PREFIX = "feed:home:";
   static final Duration LOCK_WAIT = Duration.ofSeconds(10L);
   private static final Duration REFRESH_BEFORE_EXPIRY = Duration.ofMinutes(5L);
+  private static final Comparator<HomeFeedSortKey> NEWEST_FIRST =
+      Comparator.comparingLong(HomeFeedSortKey::score)
+          .thenComparingLong(HomeFeedSortKey::feedId)
+          .reversed();
 
   private final HomeFeedCacheRepository homeFeedCacheRepository;
   private final FeedRepository feedRepository;
@@ -70,11 +76,14 @@ public class HomeFeedListLoader {
   }
 
   private List<HomeFeedSortKey> findSortKeys(FeedAudience audience) {
+    Limit limit = Limit.of(HomeFeedCacheRepository.MAX_FEED_COUNT);
     return Stream.concat(
-            feedRepository.findHomeUserFeedSortKeys(audience.grade()).stream(),
+            feedRepository.findHomeUserFeedSortKeys(audience.grade(), limit).stream(),
             feedRepository
-                .findHomeOfficialFeedSortKeys(FeedTargetGender.visibleTo(audience.gender()))
+                .findHomeOfficialFeedSortKeys(FeedTargetGender.visibleTo(audience.gender()), limit)
                 .stream())
+        .sorted(NEWEST_FIRST)
+        .limit(HomeFeedCacheRepository.MAX_FEED_COUNT)
         .toList();
   }
 }
