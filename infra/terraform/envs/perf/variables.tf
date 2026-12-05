@@ -30,7 +30,7 @@ variable "app" {
     memory     = 2048
     min_count  = 1
     max_count  = 1
-    cpu_target = 60
+    cpu_target = 50
   }
 }
 

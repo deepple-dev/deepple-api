@@ -42,6 +42,7 @@ resource "aws_lb_target_group" "app" {
   vpc_id      = module.vpc.vpc_id
 
   deregistration_delay = 30
+  slow_start           = 180
 
   health_check {
     port                = "8081"
