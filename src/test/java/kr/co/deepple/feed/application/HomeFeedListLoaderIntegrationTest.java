@@ -1,8 +1,11 @@
 package kr.co.deepple.feed.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -16,6 +19,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
+import java.util.stream.LongStream;
 import kr.co.deepple.common.lock.DistributedLockTemplate;
 import kr.co.deepple.common.support.IntegrationTestSupport;
 import kr.co.deepple.feed.application.dto.HomeFeedSortKey;
@@ -83,7 +87,7 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
     }
 
     // then
-    verify(feedRepository, times(1)).findHomeUserFeedSortKeys("GOLD");
+    verify(feedRepository, times(1)).findHomeUserFeedSortKeys(eq("GOLD"), any());
     assertThat(homeFeedCacheRepository.isLoaded(GOLD_MALE)).isTrue();
     assertThat(homeFeedCacheRepository.findSortKeys(GOLD_MALE, Long.MAX_VALUE, 10)).isEmpty();
   }
@@ -108,7 +112,7 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
                 return List.of();
               })
           .when(feedRepository)
-          .findHomeUserFeedSortKeys("GOLD");
+          .findHomeUserFeedSortKeys(eq("GOLD"), any());
 
       // when
       homeFeedListLoader.loadIfNeeded(GOLD_MALE);
@@ -210,7 +214,7 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
       // then
       CompletableFuture.allOf(goldMaleLoading, waiting).join();
     }
-    verify(feedRepository, times(1)).findHomeUserFeedSortKeys("GOLD");
+    verify(feedRepository, times(1)).findHomeUserFeedSortKeys(eq("GOLD"), any());
     assertThat(homeFeedCacheRepository.isLoaded(GOLD_MALE)).isTrue();
   }
 
@@ -246,7 +250,7 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
     homeFeedListLoader.loadIfNeeded(GOLD_MALE);
 
     // then
-    verify(feedRepository, never()).findHomeUserFeedSortKeys(anyString());
+    verify(feedRepository, never()).findHomeUserFeedSortKeys(anyString(), any());
   }
 
   @Test
@@ -274,13 +278,38 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
         homeFeedListLoader.loadIfNeeded(GOLD_MALE);
 
         // then
-        verify(feedRepository, never()).findHomeUserFeedSortKeys(anyString());
+        verify(feedRepository, never()).findHomeUserFeedSortKeys(anyString(), any());
         assertThat(homeFeedCacheRepository.isLoaded(GOLD_MALE)).isTrue();
       } finally {
         release.countDown();
       }
       holding.join();
     }
+  }
+
+  @Test
+  @DisplayName("목록을 다시 채울 때 고정 공식 피드를 맨 앞에 두고 최신 피드를 정해진 개수만큼만 남긴다")
+  void loadOnlyNewestFeeds() {
+    // given
+    int maxFeedCount = HomeFeedCacheRepository.MAX_FEED_COUNT;
+    List<HomeFeedSortKey> userFeeds =
+        LongStream.rangeClosed(1L, maxFeedCount)
+            .mapToObj(id -> new HomeFeedSortKey(id, id * 10L))
+            .toList();
+    HomeFeedSortKey pinnedOfficialFeed = new HomeFeedSortKey(maxFeedCount + 1L, 1L << 53);
+    doReturn(userFeeds).when(feedRepository).findHomeUserFeedSortKeys(eq("GOLD"), any());
+    doReturn(List.of(pinnedOfficialFeed))
+        .when(feedRepository)
+        .findHomeOfficialFeedSortKeys(any(), any());
+
+    // when
+    homeFeedListLoader.loadIfNeeded(GOLD_MALE);
+
+    // then
+    assertThat(homeFeedCacheRepository.findSortKeys(GOLD_MALE, Long.MAX_VALUE, 2))
+        .containsExactly(pinnedOfficialFeed, userFeeds.getLast());
+    assertThat(homeFeedCacheRepository.findSortKeys(GOLD_MALE, 10L, 10)).isEmpty();
+    assertThat(redisTemplate.opsForZSet().zCard(GOLD_MALE_KEY)).isEqualTo(maxFeedCount + 1L);
   }
 
   private CompletableFuture<Void> loadGoldMaleUntil(
@@ -293,7 +322,7 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
               return List.of();
             })
         .when(feedRepository)
-        .findHomeUserFeedSortKeys("GOLD");
+        .findHomeUserFeedSortKeys(eq("GOLD"), any());
     CompletableFuture<Void> goldMaleLoading =
         CompletableFuture.runAsync(() -> homeFeedListLoader.loadIfNeeded(GOLD_MALE), executor);
     await(loading);

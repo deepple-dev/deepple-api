@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.stream.LongStream;
 import kr.co.deepple.common.support.IntegrationTestSupport;
 import kr.co.deepple.feed.application.dto.HomeFeedSortKey;
 import kr.co.deepple.feed.application.port.out.HomeFeedCacheRepository;
@@ -102,5 +103,83 @@ class HomeFeedCacheRepositoryImplIntegrationTest extends IntegrationTestSupport 
 
     // when & then
     assertThat(homeFeedCacheRepository.expiresWithin(GOLD_FEMALE, Duration.ofMinutes(5L))).isTrue();
+  }
+
+  @Test
+  @DisplayName("피드를 추가해 정해진 개수를 넘으면 가장 오래된 피드를 지우고 채워졌다는 표시는 남긴다")
+  void trimOldestFeedOnAdd() {
+    // given
+    int maxFeedCount = HomeFeedCacheRepository.MAX_FEED_COUNT;
+    homeFeedCacheRepository.replace(
+        GOLD_FEMALE,
+        LongStream.rangeClosed(1L, maxFeedCount)
+            .mapToObj(id -> new HomeFeedSortKey(id, id * 10L))
+            .toList());
+    HomeFeedSortKey newest = new HomeFeedSortKey(maxFeedCount + 1L, (maxFeedCount + 1L) * 10L);
+
+    // when
+    homeFeedCacheRepository.add(GOLD_FEMALE, newest);
+
+    // then
+    assertThat(homeFeedCacheRepository.isLoaded(GOLD_FEMALE)).isTrue();
+    assertThat(homeFeedCacheRepository.findSortKeys(GOLD_FEMALE, Long.MAX_VALUE, 1))
+        .containsExactly(newest);
+    assertThat(homeFeedCacheRepository.findSortKeys(GOLD_FEMALE, 10L, 10)).isEmpty();
+    assertThat(redisTemplate.opsForZSet().zCard(GOLD_FEMALE_KEY)).isEqualTo(maxFeedCount + 1L);
+  }
+
+  @Test
+  @DisplayName("개수만큼 찬 목록에서 피드가 빠져도 잘린 경계보다 오래된 피드는 추가하지 않는다")
+  void skipFeedOlderThanCutoff() {
+    // given
+    int maxFeedCount = HomeFeedCacheRepository.MAX_FEED_COUNT;
+    homeFeedCacheRepository.replace(
+        GOLD_FEMALE,
+        LongStream.rangeClosed(1L, maxFeedCount)
+            .mapToObj(id -> new HomeFeedSortKey(id, id * 10L))
+            .toList());
+    homeFeedCacheRepository.remove(GOLD_FEMALE, maxFeedCount);
+
+    // when
+    homeFeedCacheRepository.add(GOLD_FEMALE, new HomeFeedSortKey(maxFeedCount + 1L, 5L));
+
+    // then
+    assertThat(homeFeedCacheRepository.findSortKeys(GOLD_FEMALE, 9L, 10)).isEmpty();
+    assertThat(homeFeedCacheRepository.isLoaded(GOLD_FEMALE)).isTrue();
+  }
+
+  @Test
+  @DisplayName("오래된 피드를 잘라내면 잘린 경계도 함께 옮긴다")
+  void moveCutoffOnTrim() {
+    // given
+    int maxFeedCount = HomeFeedCacheRepository.MAX_FEED_COUNT;
+    homeFeedCacheRepository.replace(
+        GOLD_FEMALE,
+        LongStream.rangeClosed(1L, maxFeedCount)
+            .mapToObj(id -> new HomeFeedSortKey(id, id * 10L))
+            .toList());
+    homeFeedCacheRepository.add(
+        GOLD_FEMALE, new HomeFeedSortKey(maxFeedCount + 1L, (maxFeedCount + 1L) * 10L));
+    homeFeedCacheRepository.remove(GOLD_FEMALE, maxFeedCount + 1L);
+
+    // when
+    homeFeedCacheRepository.add(GOLD_FEMALE, new HomeFeedSortKey(maxFeedCount + 2L, 15L));
+
+    // then
+    assertThat(homeFeedCacheRepository.findSortKeys(GOLD_FEMALE, 19L, 10)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("개수보다 적게 채운 목록에는 오래된 피드도 추가한다")
+  void addOldFeedToUncappedList() {
+    // given
+    homeFeedCacheRepository.replace(GOLD_FEMALE, List.of(new HomeFeedSortKey(2L, 200L)));
+
+    // when
+    homeFeedCacheRepository.add(GOLD_FEMALE, new HomeFeedSortKey(1L, 100L));
+
+    // then
+    assertThat(homeFeedCacheRepository.findSortKeys(GOLD_FEMALE, Long.MAX_VALUE, 10))
+        .containsExactly(new HomeFeedSortKey(2L, 200L), new HomeFeedSortKey(1L, 100L));
   }
 }
