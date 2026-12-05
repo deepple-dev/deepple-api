@@ -1,5 +1,6 @@
 package kr.co.deepple.common.lock;
 
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -17,16 +18,42 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class DistributedLockTemplate {
 
   private static final String KEY_PREFIX = "LOCK:";
-  private static final long WAIT_SECONDS = 3L;
+  private static final Duration DEFAULT_WAIT = Duration.ofSeconds(3L);
 
   private final RedissonClient redissonClient;
   private final TransactionTemplate transactionTemplate;
 
   public void execute(@NonNull String key, @NonNull Runnable action) {
+    execute(key, DEFAULT_WAIT, action);
+  }
+
+  public void execute(@NonNull String key, @NonNull Duration wait, @NonNull Runnable action) {
     RLock lock = redissonClient.getLock(KEY_PREFIX + key);
-    if (!tryLock(lock, key)) {
+    if (!tryLock(lock, key, wait)) {
       throw new CannotAcquireLockException("락을 획득하지 못했습니다. key=" + key);
     }
+    runAndUnlock(lock, key, action);
+  }
+
+  public void executeIfAvailable(@NonNull String key, @NonNull Runnable action) {
+    RLock lock = redissonClient.getLock(KEY_PREFIX + key);
+    if (!tryLock(lock, key, Duration.ZERO)) {
+      return;
+    }
+    runAndUnlock(lock, key, action);
+  }
+
+  public void executeInTransaction(@NonNull String key, @NonNull Runnable action) {
+    executeInTransaction(key, DEFAULT_WAIT, action);
+  }
+
+  public void executeInTransaction(
+      @NonNull String key, @NonNull Duration wait, @NonNull Runnable action) {
+    validateNoActiveTransaction(key);
+    execute(key, wait, () -> transactionTemplate.executeWithoutResult(status -> action.run()));
+  }
+
+  private void runAndUnlock(RLock lock, String key, Runnable action) {
     try {
       action.run();
     } finally {
@@ -34,14 +61,9 @@ public class DistributedLockTemplate {
     }
   }
 
-  public void executeInTransaction(@NonNull String key, @NonNull Runnable action) {
-    validateNoActiveTransaction(key);
-    execute(key, () -> transactionTemplate.executeWithoutResult(status -> action.run()));
-  }
-
-  private boolean tryLock(RLock lock, String key) {
+  private boolean tryLock(RLock lock, String key, Duration wait) {
     try {
-      return lock.tryLock(WAIT_SECONDS, TimeUnit.SECONDS);
+      return lock.tryLock(wait.toMillis(), TimeUnit.MILLISECONDS);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new CannotAcquireLockException("락을 기다리는 중 인터럽트되었습니다. key=" + key, e);

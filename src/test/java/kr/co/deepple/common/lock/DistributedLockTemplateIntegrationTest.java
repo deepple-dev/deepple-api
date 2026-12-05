@@ -84,6 +84,47 @@ class DistributedLockTemplateIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
+  @DisplayName("다른 스레드가 락을 쥐고 있으면 기다리지 않고 작업을 건너뛴다")
+  void skipWhenLockIsHeldByAnotherThread() throws InterruptedException {
+    // given
+    String key = "busy";
+    AtomicBoolean actionRan = new AtomicBoolean();
+    CountDownLatch lockAcquired = new CountDownLatch(1);
+    CountDownLatch releaseSignal = new CountDownLatch(1);
+
+    try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+      executor.submit(() ->
+          distributedLockTemplate.execute(
+              key,
+              () -> {
+                lockAcquired.countDown();
+                awaitQuietly(releaseSignal);
+              }));
+      assertThat(lockAcquired.await(5, TimeUnit.SECONDS)).isTrue();
+
+      // when
+      distributedLockTemplate.executeIfAvailable(key, () -> actionRan.set(true));
+
+      // then
+      assertThat(actionRan).isFalse();
+      releaseSignal.countDown();
+    }
+  }
+
+  @Test
+  @DisplayName("락이 비어 있으면 바로 작업을 실행한다")
+  void runWhenLockIsAvailable() {
+    // given
+    AtomicBoolean actionRan = new AtomicBoolean();
+
+    // when
+    distributedLockTemplate.executeIfAvailable("free", () -> actionRan.set(true));
+
+    // then
+    assertThat(actionRan).isTrue();
+  }
+
+  @Test
   @DisplayName("작업 중 예외는 감싸지 않고 그대로 던지고 락은 해제한다")
   void propagateActionExceptionAndReleaseLock() {
     // given
