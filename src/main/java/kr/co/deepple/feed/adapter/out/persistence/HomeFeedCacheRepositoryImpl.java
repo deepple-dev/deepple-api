@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import kr.co.deepple.feed.application.dto.HomeFeedSortKey;
 import kr.co.deepple.feed.application.port.out.HomeFeedCacheRepository;
@@ -27,6 +28,7 @@ public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
   private static final String MEMBER_FORMAT = "%019d";
   private static final int ADD_BATCH_SIZE = 1000;
   private static final Duration TTL = Duration.ofHours(1);
+  private static final long NO_EXPIRE = -1L;
   private static final RedisScript<Long> ADD_IF_LOADED =
       RedisScript.of(
           """
@@ -42,6 +44,16 @@ public class HomeFeedCacheRepositoryImpl implements HomeFeedCacheRepository {
   @Override
   public boolean isLoaded(FeedAudience audience) {
     return redisTemplate.opsForZSet().score(buildKey(audience), LOADED_MARKER) != null;
+  }
+
+  @Override
+  public boolean expiresWithin(FeedAudience audience, Duration duration) {
+    Long remainingMillis = redisTemplate.getExpire(buildKey(audience), TimeUnit.MILLISECONDS);
+    if (remainingMillis == null) {
+      return false;
+    }
+    return remainingMillis == NO_EXPIRE
+        || (remainingMillis >= 0L && remainingMillis <= duration.toMillis());
   }
 
   @Override

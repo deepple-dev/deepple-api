@@ -48,7 +48,7 @@ public class FindHomeFeedsService implements FindHomeFeedsUseCase {
     if (audience.isEmpty()) {
       return FeedViews.empty();
     }
-    homeFeedListLoader.loadIfNotLoaded(audience.get());
+    homeFeedListLoader.loadIfNeeded(audience.get());
     Page page = findPage(audience.get(), createViewer(me), after);
     return toViews(me, page);
   }

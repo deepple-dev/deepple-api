@@ -2,6 +2,7 @@ package kr.co.deepple.feed.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.List;
 import kr.co.deepple.common.support.IntegrationTestSupport;
 import kr.co.deepple.feed.application.dto.HomeFeedSortKey;
@@ -60,5 +61,46 @@ class HomeFeedCacheRepositoryImplIntegrationTest extends IntegrationTestSupport 
     assertThat(homeFeedCacheRepository.findSortKeys(GOLD_FEMALE, Long.MAX_VALUE, 10))
         .containsExactly(new HomeFeedSortKey(2L, 200L));
     assertThat(redisTemplate.getExpire(GOLD_FEMALE_KEY)).isPositive();
+  }
+
+  @Test
+  @DisplayName("남은 만료 시간이 기준 이하이면 곧 만료된다고 본다")
+  void expiresWithinDuration() {
+    // given
+    homeFeedCacheRepository.replace(GOLD_FEMALE, List.of());
+    redisTemplate.expire(GOLD_FEMALE_KEY, Duration.ofMinutes(1L));
+
+    // when & then
+    assertThat(homeFeedCacheRepository.expiresWithin(GOLD_FEMALE, Duration.ofMinutes(5L))).isTrue();
+  }
+
+  @Test
+  @DisplayName("남은 만료 시간이 기준보다 길면 곧 만료되지 않는다고 본다")
+  void notExpiresWithinDuration() {
+    // given
+    homeFeedCacheRepository.replace(GOLD_FEMALE, List.of());
+
+    // when & then
+    assertThat(homeFeedCacheRepository.expiresWithin(GOLD_FEMALE, Duration.ofMinutes(5L)))
+        .isFalse();
+  }
+
+  @Test
+  @DisplayName("목록이 없으면 곧 만료된다고 보지 않는다")
+  void notExpiresWithinWhenMissing() {
+    // when & then
+    assertThat(homeFeedCacheRepository.expiresWithin(GOLD_FEMALE, Duration.ofMinutes(5L)))
+        .isFalse();
+  }
+
+  @Test
+  @DisplayName("만료 시간이 없는 목록은 곧 만료된다고 보고 다시 채우게 한다")
+  void expiresWithinWhenNoExpire() {
+    // given
+    homeFeedCacheRepository.replace(GOLD_FEMALE, List.of());
+    redisTemplate.persist(GOLD_FEMALE_KEY);
+
+    // when & then
+    assertThat(homeFeedCacheRepository.expiresWithin(GOLD_FEMALE, Duration.ofMinutes(5L))).isTrue();
   }
 }

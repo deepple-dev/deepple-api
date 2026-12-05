@@ -1,10 +1,13 @@
 package kr.co.deepple.feed.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -13,6 +16,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
+import kr.co.deepple.common.lock.DistributedLockTemplate;
 import kr.co.deepple.common.support.IntegrationTestSupport;
 import kr.co.deepple.feed.application.dto.HomeFeedSortKey;
 import kr.co.deepple.feed.application.port.out.FeedAuthorRepository;
@@ -26,6 +30,7 @@ import kr.co.deepple.feed.fixture.TextFeedFixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 @DisplayName("홈 목록 다시 채우기 통합 테스트")
@@ -33,10 +38,13 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
 
   private static final FeedAudience GOLD_MALE = new FeedAudience("GOLD", "MALE");
   private static final FeedAudience SILVER_FEMALE = new FeedAudience("SILVER", "FEMALE");
+  private static final String GOLD_MALE_KEY = "feed:home:v3:{GOLD:MALE}";
 
   private static final int REQUEST_COUNT = 10;
   private static final long ADD_WAIT_MILLIS = 500L;
   private static final long LATCH_WAIT_SECONDS = 10L;
+  private static final long SLOW_LOAD_MILLIS = 4000L;
+  private static final Duration REFRESH_BEFORE_EXPIRY = Duration.ofMinutes(5L);
 
   @Autowired private HomeFeedListLoader homeFeedListLoader;
 
@@ -45,6 +53,10 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
   @Autowired private SyncHomeFeedCacheService syncHomeFeedCacheService;
 
   @Autowired private FeedAuthorRepository feedAuthorRepository;
+
+  @Autowired private DistributedLockTemplate distributedLockTemplate;
+
+  @Autowired private StringRedisTemplate redisTemplate;
 
   @MockitoSpyBean private FeedRepository feedRepository;
 
@@ -60,7 +72,7 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
                   CompletableFuture.runAsync(
                       () -> {
                         await(ready);
-                        homeFeedListLoader.loadIfNotLoaded(GOLD_MALE);
+                        homeFeedListLoader.loadIfNeeded(GOLD_MALE);
                       },
                       executor))
               .toList();
@@ -99,7 +111,7 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
           .findHomeUserFeedSortKeys("GOLD");
 
       // when
-      homeFeedListLoader.loadIfNotLoaded(GOLD_MALE);
+      homeFeedListLoader.loadIfNeeded(GOLD_MALE);
     }
 
     // then
@@ -121,7 +133,7 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
     syncHomeFeedCacheService.addFeed(feed.getId());
 
     // when
-    homeFeedListLoader.loadIfNotLoaded(GOLD_MALE);
+    homeFeedListLoader.loadIfNeeded(GOLD_MALE);
 
     // then
     assertThat(homeFeedCacheRepository.isLoaded(GOLD_MALE)).isTrue();
@@ -139,7 +151,7 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
       CompletableFuture<Void> goldMaleLoading = loadGoldMaleUntil(release, executor);
       try {
         // when
-        homeFeedListLoader.loadIfNotLoaded(SILVER_FEMALE);
+        homeFeedListLoader.loadIfNeeded(SILVER_FEMALE);
 
         // then
         assertThat(homeFeedCacheRepository.isLoaded(SILVER_FEMALE)).isTrue();
@@ -180,6 +192,97 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
     }
   }
 
+  @Test
+  @DisplayName("목록을 채우는 데 3초가 넘게 걸려도 기다리던 요청은 실패하지 않고 채워진 목록을 쓴다")
+  void waitForSlowLoad() {
+    // given
+    CountDownLatch release = new CountDownLatch(1);
+    try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+      CompletableFuture<Void> goldMaleLoading = loadGoldMaleUntil(release, executor);
+      CompletableFuture.runAsync(
+          release::countDown,
+          CompletableFuture.delayedExecutor(SLOW_LOAD_MILLIS, TimeUnit.MILLISECONDS));
+
+      // when
+      CompletableFuture<Void> waiting =
+          CompletableFuture.runAsync(() -> homeFeedListLoader.loadIfNeeded(GOLD_MALE), executor);
+
+      // then
+      CompletableFuture.allOf(goldMaleLoading, waiting).join();
+    }
+    verify(feedRepository, times(1)).findHomeUserFeedSortKeys("GOLD");
+    assertThat(homeFeedCacheRepository.isLoaded(GOLD_MALE)).isTrue();
+  }
+
+  @Test
+  @DisplayName("목록이 곧 만료되면 만료 전에 DB에서 다시 채우고 만료 시간을 늘린다")
+  void refreshBeforeExpiry() {
+    // given
+    homeFeedCacheRepository.replace(GOLD_MALE, List.of());
+    redisTemplate.expire(GOLD_MALE_KEY, Duration.ofMinutes(1L));
+    FeedAuthor author =
+        feedAuthorRepository.save(FeedAuthorFixture.builder().activityStatus("ACTIVE").build());
+    Feed feed =
+        feedRepository.save(
+            TextFeedFixture.builder().authorId(author.getId()).grade("GOLD").build());
+
+    // when
+    homeFeedListLoader.loadIfNeeded(GOLD_MALE);
+
+    // then
+    assertThat(homeFeedCacheRepository.findSortKeys(GOLD_MALE, Long.MAX_VALUE, 10))
+        .extracting(HomeFeedSortKey::feedId)
+        .containsExactly(feed.getId());
+    assertThat(homeFeedCacheRepository.expiresWithin(GOLD_MALE, REFRESH_BEFORE_EXPIRY)).isFalse();
+  }
+
+  @Test
+  @DisplayName("목록이 곧 만료되지 않으면 DB에서 다시 채우지 않는다")
+  void skipRefreshWhenNotExpiring() {
+    // given
+    homeFeedCacheRepository.replace(GOLD_MALE, List.of());
+
+    // when
+    homeFeedListLoader.loadIfNeeded(GOLD_MALE);
+
+    // then
+    verify(feedRepository, never()).findHomeUserFeedSortKeys(anyString());
+  }
+
+  @Test
+  @DisplayName("곧 만료되는 목록을 다른 요청이 이미 갱신 중이면 기다리지 않고 기존 목록을 쓴다")
+  void skipRefreshWhileAnotherRefreshes() {
+    // given
+    homeFeedCacheRepository.replace(GOLD_MALE, List.of());
+    redisTemplate.expire(GOLD_MALE_KEY, Duration.ofMinutes(1L));
+    CountDownLatch locked = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+      CompletableFuture<Void> holding =
+          CompletableFuture.runAsync(
+              () ->
+                  distributedLockTemplate.execute(
+                      HomeFeedListLoader.lockKey(GOLD_MALE),
+                      () -> {
+                        locked.countDown();
+                        await(release);
+                      }),
+              executor);
+      await(locked);
+      try {
+        // when
+        homeFeedListLoader.loadIfNeeded(GOLD_MALE);
+
+        // then
+        verify(feedRepository, never()).findHomeUserFeedSortKeys(anyString());
+        assertThat(homeFeedCacheRepository.isLoaded(GOLD_MALE)).isTrue();
+      } finally {
+        release.countDown();
+      }
+      holding.join();
+    }
+  }
+
   private CompletableFuture<Void> loadGoldMaleUntil(
       CountDownLatch release, ExecutorService executor) {
     CountDownLatch loading = new CountDownLatch(1);
@@ -192,7 +295,7 @@ class HomeFeedListLoaderIntegrationTest extends IntegrationTestSupport {
         .when(feedRepository)
         .findHomeUserFeedSortKeys("GOLD");
     CompletableFuture<Void> goldMaleLoading =
-        CompletableFuture.runAsync(() -> homeFeedListLoader.loadIfNotLoaded(GOLD_MALE), executor);
+        CompletableFuture.runAsync(() -> homeFeedListLoader.loadIfNeeded(GOLD_MALE), executor);
     await(loading);
     return goldMaleLoading;
   }

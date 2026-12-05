@@ -61,6 +61,7 @@ public class SyncHomeFeedCacheService implements SyncHomeFeedCacheUseCase {
     FeedAudience.ALL.forEach(audience ->
         distributedLockTemplate.execute(
             HomeFeedListLoader.lockKey(audience),
+            HomeFeedListLoader.LOCK_WAIT,
             () -> homeFeedCacheRepository.remove(audience, feedId)));
     feedSnapshotCacheRepository.invalidateFeed(feedId);
   }
@@ -99,6 +100,8 @@ public class SyncHomeFeedCacheService implements SyncHomeFeedCacheUseCase {
   private void executeForEach(Collection<FeedAudience> audiences, Consumer<FeedAudience> action) {
     audiences.forEach(audience ->
         distributedLockTemplate.executeInTransaction(
-            HomeFeedListLoader.lockKey(audience), () -> action.accept(audience)));
+            HomeFeedListLoader.lockKey(audience),
+            HomeFeedListLoader.LOCK_WAIT,
+            () -> action.accept(audience)));
   }
 }

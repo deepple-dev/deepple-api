@@ -66,6 +66,6 @@ class DistributedLockTemplateTest {
 
   private void givenLockAcquired() throws InterruptedException {
     when(redissonClient.getLock(anyString())).thenReturn(lock);
-    when(lock.tryLock(anyLong(), eq(TimeUnit.SECONDS))).thenReturn(true);
+    when(lock.tryLock(anyLong(), eq(TimeUnit.MILLISECONDS))).thenReturn(true);
   }
 }
