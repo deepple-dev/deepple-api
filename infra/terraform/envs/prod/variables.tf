@@ -74,7 +74,7 @@ variable "app" {
     min_count      = 2
     max_count      = 4
     on_demand_base = 1
-    cpu_target     = 60
+    cpu_target     = 50
   }
 }
 
