@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-jammy@sha256:432e54724c3e57d1846aeb886f4d339f3b0522931c4e64119c2797013b7cfc3c AS build
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-jammy@sha256:d8f38a1b0dd10ea48bfdd161614157d29ef6154ca86371446dcd54cadcda8faf AS build
 WORKDIR /workspace
 
 # 빌드 스크립트만 먼저 복사해 의존성 레이어를 소스 변경과 분리한다
@@ -11,7 +11,7 @@ COPY src src
 RUN ./gradlew bootJar --no-daemon \
     && java -Djarmode=tools -jar build/libs/*.jar extract --layers --launcher --destination extracted
 
-FROM eclipse-temurin:21-jre-jammy@sha256:dff6eb46527bd293a3c06bbbe9e64e8c9f91f01905b5abbdad31761c03059d2c
+FROM eclipse-temurin:21-jre-jammy@sha256:a1f290685211bdddc1bae17d9de360807e6e2c21db84111d9420416786905e9c
 WORKDIR /app
 
 RUN useradd --system --uid 1001 app
